@@ -1,5 +1,44 @@
 # Changes since v1.0
 
+## Colour painting, 2026-11-27 .. 29 (third Mati run; upgrades after it)
+
+- **Strokes along the form** (`flow_field.py`, `FLOW_*`): a direction field per picture from the TEED edges, the body pose
+  (MediaPipe: along the limbs, across the torso), the user's own line model (Poteza2 hatching) and the contour lines of depth
+  (Depth Anything). Bands become curves along it, leaves lie along it, in every stage - also the big corrections. Every pass is
+  cut by the template's shapes; each shape is filled on its own.
+- **Grammar of light screens** (`COLOR_SCREENS`, after J. Muhovič): at a depth break only the front plane's contour stays crisp,
+  the plane behind opens towards it. **Spatial key**: leaves get smaller the farther the plane (`FLOW_DEPTH_*`).
+- **The top layer protected** (`COLOR_PROTECT*`): what is already near the picture is left out of later big passes.
+- **Painting in layers** (`COLOR_LAYERS`): the background first (the figure inpainted away with the user's model), then the
+  figure with an opaque underlayer, then the whole.
+- **Wetness by an age map** (`COLOR_WET_MAX_SHARE` 0.85): every pass is wet for its drying time; the machine paints the dry
+  parts without waiting until 85 % of the sheet is wet.
+- **White stays local** (`COLOR_WHITE_MAX_SHARE`), bold 'look again' ideas capped (`COLOR_LOOK_AGAIN_MAX_SHARE`): a white veil
+  over 58 % of the sheet made it worse by 6.2.
+- **Fresh eyes after 'no'** (`diagnose`, `COLOR_DIAG_*`): the sheet against the picture part by part (key, colour, relations
+  turned round), in words; the next pass is the idea that hits the worst problems; the same check before the signature.
+- **Pause** (P or `ko/PAUSE`) at a safe point, rinse + fresh dip after a long pause; **F** (or `ko/FINISH`) = the colour or
+  the layer is done.
+- **Cups**: when the camera does not detect the holders, the saved places are refitted to the rims (`CUP_REFIT*`; they were
+  3-4 mm off); `CUP_SHIFT_MM` back to 0. The stir ends with a drain and a wipe on the rim (`CUP_MIX_DRAIN_MS`).
+- **Preview**: the terminal's lines in a column right of the paper while painting; the maps there while drying.
+
+## Colour painting, 2026-11-25 .. 26 (two Mati runs)
+
+- **Stir before use** (`cups.stir_gcode`, `CUP_MIX_*`; Jani Pirnat's idea, the user's form): a cup idle for `CUP_MIX_IDLE_MIN` is
+  stirred before its first dip, then the brush is rinsed. 2026-11-26: 60 s of whole cycles - a ZIGZAG across the cup, low
+  (lifts what settled; `CUP_MIX_ZIGZAG_MM` 3), then ellipses from the walls in to the middle, `CUP_MIX_BOB_MM` higher.
+- **The end question** (`COLOR_ASK_END`): "I think it is finished [Y/n]" with a per-part table; it waits all night. On n, it
+  looks again with looser keys and random guesses (`COLOR_LOOK_AGAIN_*`).
+- **Joined patches and shape keys** (`COLOR_CONNECT_*`, `COLOR_SHAPE_KEYS`), small patches dry shorter, no-wait chain by area,
+  probe retries when it measured too little depth.
+- **Probe start** (`PROBE_GUESS_WITH_NUDGE`): the ramps start at the last contact plus the Z correction the user needed on
+  that sheet (z_nudge.json).
+- **Reachable dark lifts the target at most 3** (`COLOR_REACHABLE_MAX_LIFT` 10 -> 3): the 25-26 Nov run came out light.
+- **ComfyUI input size** (`comfy_client.fit_for_model`, `COMFY_FIT_SIDE` 768): a picture for a generating workflow is fitted
+  to the model's size (sides multiples of 64); map workflows keep the full size.
+- **Organic traces in the detail stage** (`COLOR_INFILL_STYLE` = bands, bands, leaf): first test in colour.
+
 ## Colour painting, 2026-11-21 .. 23 (runs J, K and the run of 23 Nov)
 
 - **No double strokes** (`trim_over_bands`, `THIN_BAND_CLEAR`): thin centre-line strokes are cut where they would run over

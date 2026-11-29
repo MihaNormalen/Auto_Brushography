@@ -126,7 +126,7 @@ def wait_dry(minutes, what, screen=None):
     -> True when you pressed Enter (go on now), False when the time ran out."""
     step = float(getattr(__import__("settings"), "DRY_EXTEND_MIN", 5.0))
     print(f"\nDRYING {minutes:g} min before {what}. Here: Enter (or R) = go on now, + (or P) = {step:g} min more, "
-          f"- = {step:g} min less, Ctrl+C = stop.")
+          f"- = {step:g} min less, F = it is DONE (the finish next), Ctrl+C = stop.")
     try:
         import msvcrt
     except ImportError:
@@ -154,6 +154,13 @@ def wait_dry(minutes, what, screen=None):
             k = k.lower()
             if k in ("\r", "\n", "r"):
                 print("   going on (you pressed Enter)")
+                return True
+            if k == "f":                                            # (2026-11-29, user) YOU say the colour is done: the finish next
+                try:
+                    open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "ko", "FINISH"), "w").write("finish\n")
+                except Exception as e:
+                    print(f"   (could not note the finish: {e})")
+                print("   F: you say the colour is DONE - the photo now, then the finish (edges, lights, details, signature)")
                 return True
             if k in ("+", "p", "="):
                 end += 60.0 * step

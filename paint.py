@@ -138,6 +138,120 @@ def load_rgb(path, width_mm, res=RES, rotate=0):
     return np.array(img.resize((w, h), Image.Resampling.LANCZOS))
 
 
+def load_flow(img_path, shape, rotate=0):
+    """<artwork>.flow.npy next to the artwork (color_paint, flow_field.py): the direction of the FORM at every pixel (radians, image
+    coordinates, y down). -> the angle at planning resolution in the planning grid (turned and flipped like load_rgb), or None."""
+    side = os.path.splitext(img_path)[0] + ".flow.npy"
+    if not os.path.exists(side) or not bool(getattr(S, "FLOW_STROKES", True)):
+        return None
+    a = np.load(side).astype(np.float32)
+    dx, dy = np.cos(a), np.sin(a)
+    if rotate == 90:                                    # PIL rotate(90): counter-clockwise; a vector (dx, dy) -> (dy, -dx)
+        dx, dy = dy, -dx
+        dx, dy = np.rot90(dx, 1), np.rot90(dy, 1)
+    dx, dy = np.flipud(dx), np.flipud(-dy)             # rows flipped (row 0 = bottom): y changes sign
+    th = np.arctan2(dy, dx)
+    c2 = cv2.resize(np.ascontiguousarray(np.cos(2 * th)).astype(np.float32), (shape[1], shape[0]))
+    s2 = cv2.resize(np.ascontiguousarray(np.sin(2 * th)).astype(np.float32), (shape[1], shape[0]))
+    return (0.5 * np.arctan2(s2, c2)).astype(np.float32)
+
+
+def load_shapes(img_path, shape, rotate=0):
+    """<artwork>.shapes.png next to the artwork: the template's shapes (labels). -> labels at planning resolution, or None."""
+    side = os.path.splitext(img_path)[0] + ".shapes.png"
+    if not os.path.exists(side) or not bool(getattr(S, "FLOW_SHAPE_CUT", True)):
+        return None
+    lab = cv2.imread(side, cv2.IMREAD_UNCHANGED)
+    if lab is None:
+        return None
+    if rotate == 90:
+        lab = np.rot90(lab, 1)
+    lab = np.flipud(lab)
+    return cv2.resize(np.ascontiguousarray(lab), (shape[1], shape[0]), interpolation=cv2.INTER_NEAREST).astype(np.int32)
+
+
+def load_depth(img_path, shape, rotate=0):
+    """<artwork>.depth.png next to the artwork: 0..1, 1 = near. Turned and flipped like load_rgb. None without the file."""
+    side = os.path.splitext(img_path)[0] + ".depth.png"
+    if not os.path.exists(side):
+        return None
+    d = cv2.imread(side, 0)
+    if d is None:
+        return None
+    if rotate == 90:
+        d = np.rot90(d, 1)
+    d = np.flipud(d)
+    return cv2.resize(np.ascontiguousarray(d), (shape[1], shape[0]), interpolation=cv2.INTER_AREA).astype(np.float32) / 255.0
+
+
+def flow_band_strokes(comp, flow, res, band_px, min_len_px, seed=1, max_len_mm=None):
+    """BANDS ALONG THE FORM: evenly spaced curves inside comp, each following the flow (the direction of the form), one band
+    apart; a curve stops at the piece's edge, at a sharp bend or near another curve. Width at every point = the piece's width
+    there, capped at band_px (as band_strokes). Returns (points, widths_px) pairs."""
+    import random as _r
+    comp8 = comp.astype(np.uint8)
+    half = cv2.distanceTransform(comp8, cv2.DIST_L2, 5)
+    H, W = comp8.shape
+    occ = np.zeros((H, W), np.uint8)
+    step = max(0.7, 0.5 * res)
+    max_len = (float(max_len_mm) if max_len_mm else float(getattr(S, "FLOW_MAX_LEN_MM", 90.0))) * res
+    bend = float(getattr(S, "FLOW_MAX_BEND_COS", 0.8))
+    rng = _r.Random(seed)
+    ys, xs = np.nonzero(comp8)
+    g = max(1, int(band_px / 2))
+    seeds = [(x, y) for x, y in zip(xs, ys) if x % g == 0 and y % g == 0]
+    rng.shuffle(seeds)
+    cs, sn = np.cos(flow), np.sin(flow)
+    out = []
+    for sx, sy in seeds:
+        if occ[sy, sx]:
+            continue
+        line = None
+        for sgn in (1.0, -1.0):
+            pts = [(float(sx), float(sy))]
+            px, py, prev = float(sx), float(sy), None
+            for _ in range(int(max_len / step / 2)):
+                xi, yi = int(px), int(py)
+                dx, dy = float(cs[yi, xi]), float(sn[yi, xi])
+                if prev is None:
+                    dx, dy = dx * sgn, dy * sgn
+                elif dx * prev[0] + dy * prev[1] < 0:
+                    dx, dy = -dx, -dy
+                if prev is not None and dx * prev[0] + dy * prev[1] < bend:
+                    break
+                nx, ny = px + step * dx, py + step * dy
+                xi, yi = int(nx), int(ny)
+                if not (0 <= xi < W and 0 <= yi < H) or not comp8[yi, xi] or occ[yi, xi]:
+                    break
+                pts.append((nx, ny))
+                px, py, prev = nx, ny, (dx, dy)
+            line = pts if line is None else pts[::-1] + line[1:]
+        arr = np.array(line, float)
+        if len(arr) < 2 or (len(arr) - 1) * step < min_len_px:
+            continue
+        cv2.polylines(occ, [np.round(arr).astype(np.int32).reshape(-1, 1, 2)], False, 1, max(1, int(band_px * 0.9)))
+        keep = cv2.approxPolyDP(arr.astype(np.float32).reshape(-1, 1, 2), max(0.3, 0.25 * res), False).reshape(-1, 2)
+        arr = keep.astype(float) if len(keep) >= 2 else arr[[0, -1]]          # fewer G-code lines (the curve kept within 0.25 mm)
+        xi = np.clip(np.round(arr[:, 0]).astype(int), 0, W - 1)
+        yi = np.clip(np.round(arr[:, 1]).astype(int), 0, H - 1)
+        w = np.minimum(band_px, 2.0 * half[yi, xi])
+        out.append((arr, w))
+    # what the curves left (narrow ends, small corners): short straight bands along the flow there, so nothing stays white
+    rest = (comp8 > 0) & (cv2.dilate(occ, np.ones((3, 3), np.uint8)) == 0)
+    if rest.sum() > 0.5 * band_px * band_px:
+        nr, labr = cv2.connectedComponents(rest.astype(np.uint8), connectivity=8)
+        for k in range(1, nr):
+            piece = labr == k
+            if piece.sum() < 0.3 * band_px * band_px:
+                continue
+            yy_, xx_ = np.nonzero(piece)
+            c2_, s2_ = float(np.cos(2 * flow[yy_, xx_]).mean()), float(np.sin(2 * flow[yy_, xx_]).mean())
+            ang_ = math.degrees(0.5 * math.atan2(s2_, c2_))
+            grown = (cv2.dilate(piece.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0) & (comp8 > 0)
+            out += band_strokes(grown, res, ang_, band_px, min_len_px=max(1.0, 0.5 * min_len_px))
+    return out
+
+
 def load_style_map(img_path, shape, rotate=0):
     """<artwork>.styles.json next to the artwork: boxes on the picture, each planned in its own INFILL_STYLE (e.g. a test sheet
     with every style, ko/styles_sheet.png). Format: {"regions": [{"box": [x0, y0, x1, y1], "style": "leaf"}, ...]}, the box in
@@ -1428,7 +1542,13 @@ def _plan_piece(job):
             out_bands.append((arr + np.array([ox, oy]), w * res, tier, (job["seed"], n_b))); kinds["lines"] += 1
     elif style == "leaf" and job.get("area") is not None and job["area"].sum() >= 4.0 * res * res:
         import leaf_style
-        for arr, w, tier, leaf in leaf_style.leaf_strokes(job["area"], job["dmask"], res, cfg, rng, _cell_centre_line, _extend_ends, voronoi_field):
+        fld = voronoi_field
+        if job.get("flow") is not None:                         # (2026-11-29) the leaves lie along the FORM of the template
+            fl_ = job["flow"]
+            fld = lambda area_, res_, sg_, ax_: (np.cos(fl_).astype(np.float32), np.sin(fl_).astype(np.float32))
+        cfg_leaf = dict(cfg, depth_crop=job.get("depth"), flow_depth_far=float(getattr(S, "FLOW_DEPTH_FAR", 0.6)))   # (2026-11-29) spatial key
+        cfg_leaf.pop("flow", None); cfg_leaf.pop("shape_lab", None); cfg_leaf.pop("depth", None)
+        for arr, w, tier, leaf in leaf_style.leaf_strokes(job["area"], job["dmask"], res, cfg_leaf, rng, _cell_centre_line, _extend_ends, fld):
             out_bands.append((arr + np.array([ox, oy]), w * res, tier, (job["seed"], leaf))); kinds["lines"] += 1
     elif cfg.get("infill_style") == "cells" and comp.sum() >= 4.0 * res * res:
         for arr, w in cell_strokes(comp, res, cfg, rng):
@@ -1458,7 +1578,11 @@ def _plan_piece(job):
         ev, evec = np.linalg.eigh(cov_b)
         main = evec[:, 1]                                       # the piece's own main axis: bands run along the form
         band_angle = float(np.degrees(np.arctan2(main[1], main[0])))
-        for seg, w in band_strokes(comp, res, band_angle, band_px, min_len_px=max(3.0, cfg["brush_w"] * res * 0.8)):
+        if job.get("flow") is not None:                         # (2026-11-29) along the FORM: curves following the flow
+            fb = flow_band_strokes(comp, job["flow"], res, band_px, max(3.0, cfg["brush_w"] * res * 0.8), seed=job["seed"])
+        else:
+            fb = band_strokes(comp, res, band_angle, band_px, min_len_px=max(3.0, cfg["brush_w"] * res * 0.8))
+        for seg, w in fb:
             out_bands.append((np.asarray(seg, float) + np.array([ox, oy]), w)); kinds["lines"] += 1
     else:
         inner = comp
@@ -1527,10 +1651,42 @@ def plan_strokes(mask, cfg, res=RES):
     for p in trace_skeleton(sk, min_len_px=max(3, int(cfg["brush_w"] * res * 0.8)), dist=dist,
                             tips=tip_mm > 0, tip_px=tip_mm * res):
         strokes.append(("thin", p)); kinds["thin"] += 1
+    # a small shape standing alone (a dot in the artwork) has a centre line shorter than the shortest stroke, so it got none and
+    # was lost (2026-11-24 test sheet: all 72 dots of 2 - 5 mm missing). Such a shape gets a dot at its middle: a stroke of no
+    # length, which the G-code paints as a straight-down dab (DOT_DAB_MARKS), as deep as the shape is wide (DOT_KEEP_ALONE)
+    if bool(getattr(S, "DOT_KEEP_ALONE", True)):
+        nd, labd, std, cen = cv2.connectedComponentsWithStats(m8, connectivity=8)
+        hit = np.zeros(nd, bool)
+        for _, p in strokes:
+            for x_, y_ in p[:: max(1, len(p) // 8)]:
+                yi, xi = int(round(y_)), int(round(x_))
+                if 0 <= yi < labd.shape[0] and 0 <= xi < labd.shape[1]:
+                    hit[labd[yi, xi]] = True
+        min_area = (0.5 * float(getattr(S, "DOT_KEEP_MIN_MM", 0.8)) * res) ** 2 * math.pi
+        added = 0
+        for k in range(1, nd):
+            if hit[k] or std[k, cv2.CC_STAT_AREA] < min_area:
+                continue
+            cx, cy = float(cen[k][0]), float(cen[k][1])
+            w_px = 2.0 * float(dist[labd == k].max())                  # the dot's width
+            st = Stroke([(cx, cy), (cx + 0.5, cy)], "thin")
+            st.widths_px = [w_px, w_px]
+            strokes.append(("thin", st)); kinds["thin"] += 1; added += 1
+        if added:
+            vprint(f"   {added} dots standing alone kept as dabs (DOT_KEEP_ALONE)")
 
     # 2. thick parts: per connected piece of the core. Each piece is planned on its own (several processes when there are several pieces)
     n, lab = cv2.connectedComponents(core.astype(np.uint8), connectivity=8)
+    shp = cfg.get("shape_lab")
+    if shp is not None and shp.shape == lab.shape and n > 1:     # (2026-11-29) a piece per SHAPE: each shape filled on its own
+        combo = lab.astype(np.int64) * (int(shp.max()) + 1) + shp.astype(np.int64)
+        u_, inv = np.unique(combo[core > 0], return_inverse=True)
+        lab = np.zeros(lab.shape, np.int32)
+        lab[core > 0] = inv + 1
+        n = len(u_) + 1
+        vprint(f"   pieces cut by the template's shapes: {n - 1}")
     seed0 = int(cfg.get("seed") or 1)
+    cfg_small = {k: v for k, v in cfg.items() if k not in ("flow", "shape_lab", "depth")}   # the big maps go per piece (crops), not whole
     jobs = []
     vor = cfg.get("infill_style") in ("voronoi", "leaf")
     mg = int(math.ceil(rb)) + 3 if vor else 2                # voronoi: the crop also holds the band between the core and the outline
@@ -1541,11 +1697,18 @@ def plan_strokes(mask, cfg, res=RES):
         ys_, xs_ = np.nonzero(comp)
         y0, y1 = max(0, ys_.min() - mg), min(comp.shape[0], ys_.max() + mg + 1)
         x0, x1 = max(0, xs_.min() - mg), min(comp.shape[1], xs_.max() + mg + 1)
-        job = {"crop": comp[y0:y1, x0:x1].copy(), "off": (int(x0), int(y0)), "cfg": cfg, "res": res,
+        job = {"crop": comp[y0:y1, x0:x1].copy(), "off": (int(x0), int(y0)), "cfg": cfg_small, "res": res,
                "step_px": step_px, "seed": seed0 * 100003 + k}
         if vor:                                                # the cells tile the whole shape (core + brush radius), up to the real outline
             job["area"] = (cv2.dilate(job["crop"].astype(np.uint8), disk(rb + 1)) > 0) & mask[y0:y1, x0:x1]
             job["dmask"] = dist[y0:y1, x0:x1].copy()
+            if shp is not None and shp.shape == mask.shape:      # the leaves stay in their own shape
+                sv = np.bincount(shp[y0:y1, x0:x1][job["crop"]]).argmax()
+                job["area"] &= shp[y0:y1, x0:x1] == sv
+        if cfg.get("flow") is not None and cfg["flow"].shape == mask.shape:
+            job["flow"] = cfg["flow"][y0:y1, x0:x1].copy()
+        if cfg.get("depth") is not None and cfg["depth"].shape == mask.shape:
+            job["depth"] = cfg["depth"][y0:y1, x0:x1].copy()
         jobs.append(job)
     for r in _plan_pieces(jobs):
         strokes.extend(r["strokes"])
@@ -2028,6 +2191,9 @@ class Painter:
             if kind == "line" and has_w and dab_k > 0 and path_length(path) < dab_k * w_min and getattr(path, "group", None) != "signature":
                 mx, my = float(np.mean([p[0] for p in path])), float(np.mean([p[1] for p in path]))
                 zd = min(zs)                                                   # as deep as the dot's widest point
+                # ... but at least DOT_MIN_PRESS_MM below the contact: 0.45 mm left most 2 mm dots of the test sheet unpainted
+                # (2026-11-24) - a dab that hardly touches leaves nothing
+                zd = min(zd, float(c["z_paint"]) - float(getattr(S, "DOT_MIN_PRESS_MM", 1.2)))
                 if self.dist_since_dip + w_min > self.current_max_dist:
                     self._dip_and_travel(mx, my, dish=self.dish)
                 self._set_speed("travel")
@@ -2626,6 +2792,11 @@ def run(img_path, cfg, out_gcode, frame=None, det=None):
         cfg_l["infill_style"] = (cfg.get("infill_style_by_color") or {}).get(L["name"], cfg["infill_style"])
         if cfg_l["infill_style"] != cfg["infill_style"]:
             vprint(f"   {L['name']}: infill style {cfg_l['infill_style']}")
+        cfg_l["flow"] = load_flow(img_path, L["mask"].shape, cfg.get("rotate", 0))
+        cfg_l["shape_lab"] = load_shapes(img_path, L["mask"].shape, cfg.get("rotate", 0))
+        cfg_l["depth"] = load_depth(img_path, L["mask"].shape, cfg.get("rotate", 0))
+        if cfg_l["flow"] is not None:
+            vprint(f"   strokes along the form (flow field){' , cut by the template shapes' if cfg_l['shape_lab'] is not None else ''}")
         smap = load_style_map(img_path, L["mask"].shape, cfg.get("rotate", 0))
         if smap is None:
             strokes, kinds = plan_strokes(L["mask"], cfg_l)
@@ -2968,6 +3139,49 @@ class _Tail:
         return getattr(self.s, name)
 
 
+
+def side_panel(img, x0, lines, title="", maps=()):
+    """A dark column from x0 to the right edge of img: a title, maps (pictures, fitted to the width, one under another) and text
+    lines (wrapped). Drawn where there is no paper. Never raises."""
+    try:
+        h, w = img.shape[:2]
+        x0 = int(max(0, min(x0, w - 160)))
+        pw = w - x0 - 8
+        if pw < 120:
+            return img
+        over = img.copy()
+        cv2.rectangle(over, (x0, 0), (w, h), (8, 8, 8), -1)
+        img = cv2.addWeighted(over, 0.78, img, 0.22, 0)
+        y = 26
+        if title:
+            cv2.putText(img, title, (x0 + 8, y), cv2.FONT_HERSHEY_SIMPLEX, 0.55, (120, 255, 140), 1, cv2.LINE_AA)
+            y += 12
+        maps = [(m, c) for m, c in maps if m is not None]
+        cols = 2 if len(maps) > 2 else 1                               # more than two maps: two columns
+        cw = (pw - 8 * (cols - 1)) // cols
+        for k0 in range(0, len(maps), cols):
+            row_h = 0
+            for j, (m, cap) in enumerate(maps[k0:k0 + cols]):
+                mh = min(int(round(cw * m.shape[0] / m.shape[1])), h - y - 40)
+                if mh < 30:
+                    continue
+                mw = int(round(mh * m.shape[1] / m.shape[0]))
+                xx = x0 + 8 + j * (cw + 8)
+                img[y + 4:y + 4 + mh, xx:xx + mw] = cv2.resize(m, (mw, mh), interpolation=cv2.INTER_AREA)
+                cv2.putText(img, cap[:int(cw / 6.5)], (xx, y + mh + 16), cv2.FONT_HERSHEY_SIMPLEX, 0.36, (170, 220, 170), 1, cv2.LINE_AA)
+                row_h = max(row_h, mh)
+            y += row_h + 24
+        chars = max(20, int(pw / 7.2))
+        for ln in lines:
+            for k in range(0, max(1, len(ln)), chars):
+                if y > h - 10:
+                    break
+                y += 17
+                cv2.putText(img, ln[k:k + chars], (x0 + 8, y), cv2.FONT_HERSHEY_SIMPLEX, 0.40, (200, 235, 200), 1, cv2.LINE_AA)
+        return img
+    except Exception:
+        return img
+
 class LivePreview:
     """Camera window while the machine paints - made for screen recording: the live picture, the planned strokes
     (faint, key O switches them off), the layer, progress, elapsed and remaining time. Q closes only this window."""
@@ -3172,6 +3386,14 @@ class LivePreview:
                 cv2.circle(img, (cx_, cy_), 5, bright, -1, cv2.LINE_AA)
         return lines, state
 
+    def _right(self, img, frame_w):
+        """(2026-11-29) the terminal's last lines in a column right of the paper (PREVIEW_SIDE_LINES)."""
+        n = int(getattr(S, "PREVIEW_SIDE_LINES", 22) or 0)
+        if n <= 0 or self.tail is None:
+            return img
+        x1 = (self.crop[2] if self.crop else int(frame_w * 0.72)) * img.shape[1] / float(frame_w)
+        return side_panel(img, x1 + 12, self.tail.last(n), "terminal")
+
     def _loop(self):
         cap = None
         writer, last_rec, last_small = None, 0.0, None
@@ -3230,7 +3452,7 @@ class LivePreview:
                                          + (f"  [{word}]" if word and not self.done else ""), info,
                                          time.strftime("%H:%M:%S"), frac, done=self.done, frozen=same > 45, t=el, more=more)
                     if themed is not None:
-                        self._disp = self.glass.apply(themed)
+                        self._disp = self._right(self.glass.apply(themed), w)
                         self.pump()                                 # draws here except on macOS
                         time.sleep(0.03)
                         continue
@@ -3248,7 +3470,7 @@ class LivePreview:
                 cv2.putText(disp, time.strftime("%H:%M:%S"), (w - 170, 30), cv2.FONT_HERSHEY_SIMPLEX, 0.9, (255, 255, 255), 2, cv2.LINE_AA)
                 if same > 45:                                       # about 1.5 s of exactly identical frames
                     cv2.putText(disp, "CAMERA PICTURE FROZEN?", (w // 2 - 230, h // 2), cv2.FONT_HERSHEY_SIMPLEX, 1.2, (0, 0, 255), 4, cv2.LINE_AA)
-                self._disp = disp                                   # shown by pump(): here, or on macOS by the main thread
+                self._disp = self._right(disp, w)                   # shown by pump(): here, or on macOS by the main thread
                 self.pump()
                 if not self.show and not self.record:
                     break
@@ -4402,6 +4624,88 @@ def znudge_line(line):
     return line
 
 
+
+PAUSE_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ko", "PAUSE")
+
+
+def pause_asked():
+    """True when the user asked for a pause: the key P in this window, or the file ko/PAUSE."""
+    try:
+        import msvcrt
+        while msvcrt.kbhit():
+            ch = msvcrt.getwch()
+            if ch.lower() == "p":
+                return "key"
+            if ch.lower() == "f":                               # (2026-11-29) the colour is done: the finish after this pass
+                try:
+                    open(os.path.join(os.path.dirname(PAUSE_FILE), "FINISH"), "w").write("finish\n")
+                    print("\n   F: you say the colour is DONE - this pass ends as planned, then the finish")
+                except Exception:
+                    pass
+    except ImportError:
+        pass
+    return "file" if os.path.isfile(PAUSE_FILE) else None
+
+
+def do_pause(machine, cfg, i, how, live_write):
+    """The machine is between strokes (brush up): lift, park at the photo spot, wait for P / the file gone. A long pause:
+    rinse and dip again in the cup in use. Returns nothing; the stream goes on at line i."""
+    t_p = time.time()
+    machine.flush_motion()
+    machine.send_line(f"G0 Z{cfg['z_high']:.3f} F3000")
+    snap = cfg.get("snapshot")
+    if snap is not None:
+        machine.send_line(f"G0 X{float(snap[0]):.3f} Y{float(snap[1]):.3f} F{int(cfg.get('feed', 3000))}")
+    machine.flush_motion()
+    print("\n" + "=" * 70 + "\n   PAVZA / PAUSE - the brush is up and parked off the paper.\n   "
+          + ("Press P here to go on." if how == "key" else f"Delete {PAUSE_FILE} (or press P here) to go on.") + "\n" + "=" * 70)
+    try:
+        import msvcrt
+    except ImportError:
+        msvcrt = None
+    last = 0.0
+    while True:
+        if time.time() - last > 2.0:
+            live_write("PAUSE"); last = time.time()
+        if msvcrt is not None and msvcrt.kbhit() and msvcrt.getwch().lower() == "p":
+            break
+        if how == "file" and not os.path.isfile(PAUSE_FILE):
+            break
+        time.sleep(0.3)
+    try:
+        if os.path.isfile(PAUSE_FILE):
+            os.remove(PAUSE_FILE)
+    except Exception:
+        pass
+    mins = (time.time() - t_p) / 60.0
+    print(f"   going on after a pause of {mins:.0f} min")
+    if mins < float(getattr(S, "PAUSE_REDIP_MIN", 3.0)) or not cfg.get("cups"):
+        return
+    st_ = CMD_INFO[i - 1] if i - 1 < len(CMD_INFO) else None
+    m_ = re.match(r"CUP (\d+)", st_[1]) if st_ and st_[1] else None
+    if not m_:
+        return
+    import cups as CUPS
+    cs = cfg["cups"]
+    cup = next((c for c in cs["cups"] if int(c["n"]) == int(m_.group(1))), None)
+    if cup is None:
+        return
+    lines = []
+    if cfg.get("rinse"):
+        import rinse as RN
+        lines += RN.gcode(cfg["rinse"], cfg["z_paint"], tuple(cfg["snapshot"]), cfg["feed"])
+    k = int((cfg.get("cup_dips_planned") or {}).get(cup["n"], 0))
+    dl, _ = CUPS.dip_gcode(cs, cup, cfg["z_paint"], k, cfg["feed"], cfg["wipe_feed"], start_xy=tuple(cfg["snapshot"]), z_low=cfg["z_high"])
+    lines += dl
+    if cfg.get("cup_dips_planned") is not None:
+        cfg["cup_dips_planned"][cup["n"]] = k + 1
+    print(f"   the paint on the brush has dried: rinse and a fresh dip in cup {cup['n']} first")
+    for ln in lines:
+        ln = ln.strip()
+        if ln and not ln.startswith(";"):
+            machine.send_line(ln)
+    machine.flush_motion()
+
 def stream_gcode(machine, code, cfg, preview=None, checker=None, photos=None):
     """Sends the G-code line by line and waits for the machine's 'ok' each time. Ctrl+C lifts the brush and stops.
     With a checker (check.py): every line passes through it (the Z of the strokes follows the learned depth map), at every dip the camera looks at the
@@ -4450,9 +4754,9 @@ def stream_gcode(machine, code, cfg, preview=None, checker=None, photos=None):
     live_t = [0.0]
     dips_total = table[-1][2] if table else 0
 
-    def live(i):
+    def live(i, state=None):
         """ko/live_status.json every 2 s: where the job is (narrator_watch.py reads it). Never stops the job."""
-        if time.time() - live_t[0] < 2.0:
+        if time.time() - live_t[0] < 2.0 and state is None:
             return
         live_t[0] = time.time()
         try:
@@ -4460,14 +4764,22 @@ def stream_gcode(machine, code, cfg, preview=None, checker=None, photos=None):
             st_ = CMD_INFO[i - 1] if i - 1 < len(CMD_INFO) else ("", "", None, None, None)
             done = cum[i - 1] if i - 1 < len(cum) else 0.0
             json.dump({"t": time.time(), "line": i, "lines": total, "dips": table[i - 1][2], "dips_total": dips_total,
-                       "state": st_[0], "cup": st_[1], "z": st_[2], "layer": table[i - 1][1],
+                       "state": state or st_[0], "cup": st_[1], "z": st_[2], "layer": table[i - 1][1],
                        "elapsed_s": round(time.time() - t0), "est_left_s": round(max(0.0, (cum[-1] if cum else 0.0) - done))},
                       open(live_p, "w"))
         except Exception:
             pass
+    pause_how = None
     try:
         for i, line in enumerate(cmds, 1):
             live(i)
+            if pause_how is None:
+                pause_how = pause_asked()
+                if pause_how:
+                    print("\n   PAUSE asked: the machine stops at the next safe point (the brush up between strokes)")
+            if pause_how and i > 1 and i - 1 < len(CMD_INFO) and CMD_INFO[i - 1][0] == "TRAVEL" and CMD_INFO[i - 2][0] in ("TRAVEL", "PAINT"):
+                do_pause(machine, cfg, i, pause_how, lambda st: live(i, st))
+                pause_how = None
             if photos is not None and table[i - 1][2] != prev_photo_dips:
                 prev_photo_dips = table[i - 1][2]
                 if photos.due(prev_photo_dips):

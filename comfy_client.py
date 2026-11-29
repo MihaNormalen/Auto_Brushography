@@ -129,9 +129,32 @@ def load_workflow(path):
     return ui_to_api(wf) if isinstance(wf, dict) and "nodes" in wf else wf
 
 
+def fit_for_model(photo, wf):
+    """A generating workflow (it has a sampler) gets the picture at the size its model was trained on: long side
+    COMFY_FIT_SIDE (768), both sides multiples of 64, aspect kept (user 2026-11-25: full-size photos were slow, could crash
+    ComfyUI and gave worse faces). Maps-only workflows (depth, edges, segmentation) keep the full size. Returns the path to upload."""
+    side = int(getattr(S, "COMFY_FIT_SIDE", 768) or 0) if S is not None else 768
+    if side <= 0 or not any("sampler" in str(n.get("class_type", "")).lower() for n in wf.values()):
+        return photo
+    import cv2
+    im = cv2.imread(photo)
+    if im is None:
+        return photo
+    h, w = im.shape[:2]
+    k = side / max(h, w)
+    nw, nh = max(64, int(round(w * k / 64)) * 64), max(64, int(round(h * k / 64)) * 64)
+    if (nw, nh) == (w, h):
+        return photo
+    out = os.path.splitext(photo)[0] + f"_fit{nw}x{nh}.png"
+    cv2.imwrite(out, cv2.resize(im, (nw, nh), interpolation=cv2.INTER_AREA if k < 1 else cv2.INTER_CUBIC))
+    print(f"picture fitted for the model: {w}x{h} -> {nw}x{nh}")
+    return out
+
+
 def run(workflow, photo, out, seed=None, wait_s=900):
     wf = load_workflow(workflow) if isinstance(workflow, str) else workflow
     if photo and photo != "-":
+        photo = fit_for_model(photo, wf)
         name = upload(photo)
         n_in = 0
         for node in wf.values():

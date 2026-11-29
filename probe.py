@@ -1046,7 +1046,15 @@ def contact_guess_from(cfg):
             with open(PROBE_FILE, encoding="utf-8") as f:
                 c = json.load(f).get("contact_center")
             if c is not None:
-                return float(c)
+                nudge = 0.0                                          # what the user had to correct by hand on that sheet
+                zf = os.path.join(os.path.dirname(PROBE_FILE), "z_nudge.json")
+                if bool(getattr(S, "PROBE_GUESS_WITH_NUDGE", True)) and os.path.isfile(zf):
+                    with open(zf, encoding="utf-8") as f:
+                        z = json.load(f)
+                    nudge = float(z.get("dz", 0.0) or 0.0) or float(z.get("was", 0.0) or 0.0)
+                if nudge:
+                    print(f"probe: start guess {float(c):.2f} {nudge:+.2f} (your Z correction on the last sheet) = {float(c) + nudge:.2f}")
+                return float(c) + nudge
     except Exception:
         pass
     return float(cfg["z_paint"])
@@ -1182,10 +1190,10 @@ def run_probes(machine, cfg, frame, det, yes=False, color=None, ask=True, questi
         print("probes skipped: the profile / settings contact is used.")
         _set_status("you answered N to 'Paint the probes now?'")
         return None
-    attempt = 0
+    attempt, deep_tries, next_guess, why = 0, 0, None, ""
     while True:
         if attempt > 0:
-            guess = guess + PROBE_RETRY_MM
+            guess = next_guess if next_guess is not None else guess + PROBE_RETRY_MM
             cap = V.open_camera()
             frame, live = PT.capture_fresh(cap)                       # the paper now carries the earlier marks: they become the 'before'
             cap.release()                                             # ... and the new lines go where the edges are still free
@@ -1195,8 +1203,9 @@ def run_probes(machine, cfg, frame, det, yes=False, color=None, ask=True, questi
             code = PT.shift_gcode_xy(build_gcode(probes, dish, cfg, guess, steps), -applied[0], -applied[1])
             plan = {"probes": probes, "pf": pf, "dish": list(dish), "contact_guess": guess, "applied_offset": applied, "steps": steps}
             json.dump(plan, open(PLAN, "w"), indent=1)
-            print(f"\nRETRY {attempt}: some lines touched at their start, so the start is raised by {PROBE_RETRY_MM:.1f} mm "
-                  f"(to Z {guess + PROBE_ABOVE_MM:.2f}) and all lines are painted again, beside the first ones")
+            print(why or (f"\nRETRY {attempt}: some lines touched at their start, so the start is raised by {PROBE_RETRY_MM:.1f} mm "
+                          f"(to Z {guess + PROBE_ABOVE_MM:.2f}) and all lines are painted again, beside the first ones"))
+            next_guess, why = None, ""
         note_sheet_probe(det, slot + attempt + 1)
         if not PT.stream_gcode(machine, code, cfg):
             raise SystemExit("probe painting was stopped.")
@@ -1212,6 +1221,22 @@ def run_probes(machine, cfg, frame, det, yes=False, color=None, ask=True, questi
         print("picture: probe_result.png (yellow = the lines, red cross = the touch point on each line, with its Z)")
         if sol is not None:
             res = save_result(sol, probes, results, det)
+            # TOO LITTLE DEPTH MEASURED (2026-11-24: a new brush touched 3 mm lower than the last sheet's probe said, a third of
+            # every line ran in the air and the paint ran out 2 mm below the touch -> widest mark 2.7 mm, the whole picture thin):
+            # paint the lines once more, beside the first ones, with the ramp started from the touch just measured
+            depth_ = float(res.get("max_depth") or 0.0)
+            min_d = float(getattr(S, "PROBE_MIN_DEPTH_MM", 3.0))
+            if depth_ < min_d and deep_tries < int(getattr(S, "PROBE_DEEP_RETRIES", 1)) and res.get("contact_center") is not None:
+                deep_tries += 1
+                attempt += 1
+                next_guess = float(res["contact_center"])
+                why = (f"\nRETRY {attempt}: only {depth_:.1f} mm below the touch was measured (PROBE_MIN_DEPTH_MM {min_d:g}); the touch "
+                       f"is at Z {next_guess:.2f}, {guess - next_guess:+.2f} mm from the guess {guess:.2f}. All lines are painted again, "
+                       f"beside the first ones, from Z {next_guess + PROBE_ABOVE_MM:.2f}")
+                continue
+            if depth_ < min_d:
+                print(f"\nWARNING: only {depth_:.1f} mm below the touch was measured (PROBE_MIN_DEPTH_MM {min_d:g}): the widest marks "
+                      f"({float(res.get('w_max') or 0):.1f} mm) set the limit for the whole picture.")
             bad = touch_width_problem(res)
             if bad:
                 print(f"\nWARNING: {bad}. The lines are entered at a slant (LINE_LEAD_IN_MM), so the starts stay clean, "

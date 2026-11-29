@@ -79,8 +79,35 @@ def _local_lines(img):
     return (v > 0.35).astype(np.float32)
 
 
+IRISES = []                 # the face's irises found by line_map (picture px): dabs in lines_on_grid
+
+
 def line_map(image):
-    """0..1 per pixel of the picture (its own size): 1 on a line. TEED from ComfyUI (cached), else local."""
+    """0..1 per pixel of the picture (its own size): 1 on a line. TEED from ComfyUI (cached), else local. With a face
+    (COLOR_FACE_LINES, color_shapes.face_lines): inside the face the drawing of the face enlarged 4x replaces the coarse one,
+    and the irises are kept for dabs."""
+    m = _line_map(image)
+    IRISES.clear()
+    if bool(setting("COLOR_FACE_LINES", True)):
+        try:
+            import color_shapes as CS
+            fl, ir = CS.face_lines(image, m.shape)
+            if fl is not None:
+                img = cv2.imread(image)
+                fb = CS.face_box(image)
+                x, y, w, h = fb
+                face = np.zeros(m.shape, np.uint8)
+                cv2.ellipse(face, (int(x + w / 2), int(y + h * 0.55)), (int(w * 0.42), int(h * 0.58)), 0, 0, 360, 1, -1)
+                m = np.where(face > 0, fl, m).astype(np.float32)
+                IRISES.extend(ir)
+                print(f"color_lines: the face drawn on its own (4x): {100 * fl[face > 0].mean():.0f}% of the face on a line, "
+                      f"{len(ir)} irises")
+        except Exception as e:
+            print(f"color_lines: no face drawing ({e})")
+    return m
+
+
+def _line_map(image):
     img = cv2.imread(image)
     if img is None:
         raise SystemExit(f"cannot read {image}")
@@ -106,6 +133,13 @@ def lines_on_grid(image, shape_hw, mm_px):
     r = int(round(max(0.0, w_mm / 2.0 - mm_px / 2.0) / mm_px))
     if r >= 1:
         m = cv2.dilate(m.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r + 1, 2 * r + 1))) > 0
+    if IRISES:                                                   # a dab in every iris (paint.py paints a small shape as a dab)
+        h0, w0 = cv2.imread(image).shape[:2]
+        ri = max(1, int(round(float(setting("COLOR_FACE_IRIS_MM", 1.6)) / 2.0 / mm_px)))
+        m = m.astype(np.uint8)
+        for (ix, iy) in IRISES:
+            cv2.circle(m, (int(round(ix * W / w0)), int(round(iy * H / h0))), ri, 1, -1)
+        m = m > 0
     return m
 
 

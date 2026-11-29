@@ -119,16 +119,23 @@ COLOR_ORDER_SLACK = 0.85     # (2026-11-17: was 0.5 in color_paint) of the passe
 COLOR_LIGHTNESS_WEIGHT = (2.0, 1.5, 1.0)  # (2026-11-17, Butina) per stage: the lightness difference counts this many times where
                              # the coats are chosen and passes ranked - light and dark first, the colour after. 1 = plain dE
 COLOR_REACHABLE_DARK = True  # the picture's darkest becomes what the swatches can really reach, never darker than --dark ...
-COLOR_REACHABLE_MAX_LIFT = 10.0  # ... and at most this much lighter (L) than --dark
+COLOR_REACHABLE_MAX_LIFT = 3.0   # ... and at most this much lighter (L) than --dark
 COLOR_AVOID_WET = True       # (2026-11-17) a pass leaves out the LAST pass's area (still wet) when it has enough to do elsewhere:
 COLOR_WET_MARGIN_MM = -1.0   # the bare paper and older, dry parts first; < 0: a pass may reach this far into the last (wet) pass's area,
                            # so the shapes touch (2026-11-18: +2 mm left white lines between them); > 0: keep this far away
 COLOR_RECENT_WEIGHT = (0.25, 0.6)  # spots painted in the last pass / the one before count this much when ranking passes
 COLOR_NO_WAIT = True       # (2026-11-18) a pass that touches none of the last pass's area (plus COLOR_WET_MARGIN_MM) goes on at once:
 COLOR_NO_WAIT_GAP_MM = 1.5  # (2026-11-22) ... the wet area grown by this: wet never meets wet (no run, no mud)
-COLOR_NO_WAIT_SHARE = 0.3  # ... when the best pass would touch wet paint: the best pass on dry or bare paper goes on at once,
-                           # if it brings at least this share of the best (user: "paint elsewhere while it dries")
-COLOR_NO_WAIT_CHAIN = 2    # no drying, no photo, at most this many in a row; they are measured together at the next photo
+COLOR_NO_WAIT_SHARE = 0.15  # ... when the best pass would touch wet paint: the best pass on dry or bare paper goes on at once,
+                           # if it brings at least this share of the best (user: "paint elsewhere while it dries"; 2026-11-25: 0.3 ->
+                           # 0.15, user: "try harder to find things on the dry parts")
+COLOR_NO_WAIT_CHAIN = 2    # no drying, no photo, at most this many in a row; they are measured together at the next photo ...
+COLOR_NO_WAIT_AREA = 0.10  # (2026-11-25) ... or more, while everything painted since the last photo is under this share of the picture
+COLOR_NO_WAIT_CHAIN_MAX = 10  # ... but never more than this many in a row (the forecast drifts from the sheet without a photo); was 6
+COLOR_WET_MAX_SHARE = 0.85  # (2026-11-29, user) it goes on painting the DRY parts without waiting while less than this share of the
+                           #   picture is wet by the AGE MAP (each pass wet for its drying time); replaces COLOR_NO_WAIT_AREA 0.10
+COLOR_DRY_SMALL_SHARE = 0.03  # (2026-11-25) all passes since the last photo together under this share of the picture: they are small
+COLOR_DRY_SMALL_MIN = 8.0  #   patches and dry this many minutes (not COLOR_DRY_MIN / _OPAQUE), then the camera's dry check decides
                              # best one, the preferred order picks (lighter / covering first, whites last); higher = the best one
 COLOR_LOOK_AHEAD = 2       # choosing a pass: every spot looks this many coats of each paint ahead (green = yellow AND cyan)
 # "I have about a hundred outlines, but I'll shape it up." - Seen, in Style Wars (1983)
@@ -201,6 +208,7 @@ VOICE_LANG = "en"          # ... the narrator's language: "en" or "sl" (the Slov
 VOICE_LOCAL = "Microsoft David Desktop"  # ... when the online voice does not answer: this computer's own (offline) voice
 VOICE_RATE = "-12%"        # ... speed: "-10%" slower, "+10%" faster (2026-11-22, user: talks too fast)
 COMFY_URL = "http://100.115.80.121:8188"  # ComfyUI on the studio computer (Tailscale address); comfy_client.py, color_planes.py
+COMFY_FIT_SIDE = 768        # comfy_client: a picture for a GENERATING workflow is fitted to this long side, sides multiples of 64 (0 = off)
 COLOR_PLANES = "auto"      # depth planes: "auto" = the areas between DEPTH JUMPS, as many as the picture has (2026-11-22, user:
                            # "the planes are not a constant, they are found in each picture"); a number = that many depth groups;
                            # 0 = off (the whole picture as one surface). 4 fixed groups tested: dE 10.73 -> 10.71 (no harm, no gain
@@ -222,7 +230,8 @@ COLOR_MASK_SMOOTH_MM = (4.0, 2.0, 1.5)  # color_paint: each pass's area is smoot
 COLOR_PREFER = ("opaque", "glaze", "glaze")  # per stage: of the passes that help nearly as much, which go first - "opaque" = the covering paints (an opaque
                            # UNDERPAINTING, glazes on top later), "glaze" = the light glazes (2026-11-16: glazes first left the figure thin and light
                            # while the heavy opaque green went all round it)
-COLOR_INFILL_STYLE = ("bands", "bands", "bands")  # (2026-11-23: detail "skeleton" -> "bands": centre lines on AREA corrections
+COLOR_INFILL_STYLE = ("bands", "leaf", "leaf")  # (2026-11-29, user: leaves also in the middle stage; was bands, bands, leaf)
+#  # (2026-11-26, user: ORGANIC traces at the end - "leaf" in the detail stage, test) (2026-11-23: detail "skeleton" -> "bands": centre lines on AREA corrections
                            # broke into short white dabs - the legs; bands paint the large parts in bands and the narrow ones as
                            # centre lines anyway. The real drawing is the finish: COLOR_FINISH) (2026-11-23: detail smoothing 1.0 -> 1.5)
                            # color_paint: the style per stage (None = INFILL_STYLE); "bands" = long parallel strokes along each area (smoothed pass 5: median 33 mm vs skeleton 17, painterly 11)
@@ -363,9 +372,15 @@ CUP_ROW_SAME_COLOUR = True # a row holds ONE colour: opaque in front, the same c
 CUP_WHITE_CUPS = (3, 9)    # cups holding WHITE paint (3 opaque, 9 transparent): white in a white cup cannot be seen, so declared here
 COLOR_MAX_MIX = 3          # color_paint: when choosing a pass, every spot tries mixes of at most this many coats still to come
                            # (with 7 paints the mixes grow fast: 3 keeps the choice to a few seconds)
-CUP_SHIFT_MM = (0.0, 0.0)  # a correction by hand of where the camera puts every cup, mm: (along the palette, TOWARDS THE PAPER).
+CUP_SHIFT_MM = (0.0, 0.0)  # (2026-11-29: back to 0 - the refit below finds the real places; the 5 mm never applied)
+# was: (0.0, 5.0)  # (2026-11-27, user: the stir went too far into -Y and hit the cup wall, 'should be 5 mm more on +Y') a correction by hand of where the camera puts every cup, mm: (along the palette, TOWARDS THE PAPER).
                            # The brush stands too close to the frame = a positive second number (e.g. (0.0, 4.0) = 4 mm towards the paper)
 CUP_LOCK_MM = 3.0          # the palette is glued down: a camera reading within this of the saved places keeps the saved places
+CUP_REFIT = True           # (2026-11-29) the camera does not detect the holders (white walls merge with the white rail): fine-fit the saved
+CUP_REFIT_MM = 6.0         #   holder middles to the rims seen now, searching this far; the refitted places are used when they differ
+CUP_REFIT_KEEP_MM = 0.7    #   from the saved ones by more than this (and the rims are clear: score over CUP_REFIT_MIN_SCORE)
+CUP_REFIT_MIN_SCORE = 0.2
+CUP_MIX_DRAIN_MS = 2500    # (2026-11-29, user) after the stir: a pause over the paint, then the wipe on the rim, before the rinse
 CUP_EMPTY_DE = 12.0        # a cup looking at least this different (Lab) from the picture of the empty cups holds paint
 CUP_DIP_START_MM = 3.0    # the first dip in a cup goes this far over its floor ...
 CUP_DIP_STEP_MM = 0.05     # ... every later dip this much lower (the paint level sinks as it is used; counted per cup, also over
@@ -377,6 +392,13 @@ CUP_DIP_FEED = 3000        # speed going down into the paint, mm/min (no splashi
 CUP_STIR_MM = 4.0          # the small stir in the paint (radius)
 CUP_STIR_LOOPS = 1
 CUP_STIR_FEED = 3000       # speed of the stir in the paint, mm/min (2026-11-15: 1500 -> 3000, faster dips)
+CUP_MIX_S = 60.0           # (2026-11-25, Jani Pirnat's idea, the user's form) STIR BEFORE USE: the paint settles in the cups. A cup not
+CUP_MIX_IDLE_MIN = 20.0    #   used for this many minutes is stirred CUP_MIX_S seconds before its first dip of a pass (0 s = off):
+CUP_MIX_WALL_MM = 5.0      #   circling round the cup this far inside its walls, half one way and half the other,
+CUP_MIX_BOB_MM = 2.0       #   up and down by this much round by round (never below CUP_DIP_END_MM over the floor),
+CUP_MIX_FEED = 1500        #   at this speed (mm/min); then the brush is rinsed and blotted (it is full) and dips as usual
+CUP_MIX_ZIGZAG_MM = 3.0     # (2026-11-26, user: mix the MIDDLE too) the stir zigzags across the cup this far apart, low, then ellipses from the walls in to the middle, CUP_MIX_BOB_MM higher; whole cycles until CUP_MIX_S
+CUP_MIX_ZIGZAG_WALL_MM = 7.5  # (2026-11-27: the zigzag hit the cup edge at 5 mm) the low zigzag stays inside an ellipse this far from the walls (the cup narrows to its floor, the brush splays); the ellipses keep CUP_MIX_WALL_MM
 CUP_JITTER_SHARE = 0.6     # the dip point wanders this share of the room left in the cup, so one spot is not used up
 CUP_WIPE_BELOW_RIM_MM = 4.5   # (2026-11-15 evening: 0.5 -> 2.5, the user: wipe a few mm lower, then lift and go. Watch for dry strokes) (2026-11-15: 1.5 -> 0.5, it scraped too much paint off: 13 mm per dip) the wipe: the tip this far under the rim, drawn across it on the side facing the paper
 # removing the drops when the brush leaves a cup (as remove_drops in the earlier painters, D2Woptimized.py):
@@ -385,7 +407,8 @@ CUP_DRIP_RISE_MM = 6.0     # out of the paint slowly, first this far up over the
 CUP_LIFT_FEED = 1500       # ... at this speed (mm/min): the drops run back into the cup. Also the lift after the wipe (was 400)
 CUP_DRIP_MS = 150          # a pause inside the cup, over the paint, before the wipe: drops fall back in (was 800)
 CUP_WIPE_FEED = 2000       # the wipe across the rim, not fast (fast flings the drops off; was 600)
-CUP_WIPE_SPREAD_MM = 6.0   # the wipe point wanders this far along the wall, so the rim is not always wiped at one spot
+CUP_WIPE_PAST_RIM_MM = 3.5  # (2026-11-24: 1.5 -> 3.5, the user: the wipe 1-2 mm longer so the brush always leaves the cup well wiped) how far past the outer edge of the wall the wipe ends
+CUP_WIPE_SPREAD_MM = 6.0  # the wipe point wanders this far along the wall, so the rim is not always wiped at one spot
 CUP_WIPE_ACCEL = 1500      # (was 300) acceleration (mm/s2) from leaving the paint until over the rim: gentle (copicograf.py remove_drops acc)
 
 
@@ -476,6 +499,9 @@ ZNUDGE_MAX_UP_MM = 1.5          # read every 2 s, the strokes on the paper only)
 PROBE_SAMPLE_MM = 1.0           # one point of the line (one Z step, one width measured) every this many mm
 PROBE_RETRIES = 2               # when a line already marks at its start: paint all lines again this many times, starting higher (0 = no retry)
 PROBE_RETRY_MM = 1.0            # ... each retry starts this much higher
+PROBE_MIN_DEPTH_MM = 3.0        # (2026-11-25) less than this measured below the touch (the guess was far off, e.g. a new brush: 2026-11-24
+PROBE_DEEP_RETRIES = 1          #   3 mm, widest mark 2.7 mm): the lines are painted again from the touch just measured, this many times
+PROBE_GUESS_WITH_NUDGE = True   # (2026-11-26) the probe's ramps start at the last contact PLUS your Z correction on that sheet (z_nudge.json)
 PROBE_APPLY_OFFSET = True       # True = shift the job by where the probes saw the paint land (brush tip offset). False = paint where told
 PROBE_FILE = "probe_result.json"   # where the probe result is saved and read from (next to the scripts)
 PROBE_ABOVE_MM = 4.0           # (2026-11-08: 4 for the big 411 x 277 sheet, it touched above 4.55; was 2.0) a ramp starts this far ABOVE the contact you expect (in the air); the real contact varies over the paper ...
@@ -619,6 +645,10 @@ SPUR_MARKS = 2.0             # a short stroke (under this many x the brush's thi
 SPUR_COVERED = 0.6           #   around it already paint for this share is left out: a side branch that only lands a knob on a line
 DOT_DAB_MARKS = 1.2          # a mark shorter than this many x the thinnest mark is a DOT: straight down, DOT_DWELL_MS, straight up
 DOT_DWELL_MS = 120           #   (round, no comma tail from gliding in). 0 = dots are painted like lines
+DOT_KEEP_ALONE = True        # 2026-11-24: a small shape standing alone (a dot) gets a dab at its middle - before, its centre line was
+                             #   shorter than the shortest stroke and the dot was lost (all dots of the test sheet's round 1)
+DOT_KEEP_MIN_MM = 0.8        #   ... if it is at least this wide (smaller specks stay out)
+DOT_MIN_PRESS_MM = 1.2       # a dab goes at least this far below the contact (2 mm dots at 0.45 mm mostly left nothing, test 2026-11-24)
 REPAIR_EDGE_INSIDE = True    # a repair stroke's EDGE (not its centre) goes on the artwork's outline: a brush wider than the missing
                              #   strip lies over the paint already there instead of sticking out as a bulge ('stairs'). False = centred
 REPAIR_TAPER_MAX_TURN_DEG = 30.0   # a run stops where it would cut across the painted lines around it by more than this (degrees)
@@ -639,6 +669,13 @@ VERBOSE = False            # False = key lines only; True = everything
 # ------------------------------------------------------------------------------------------- 2026-11-23: the end and the finish
 COLOR_END_NO_BEST = 6        # THE COLOUR IS DONE when the sheet has not got better than its best for this many passes (no pass
                              # limit any more; run K was best at pass 30, passes 31-40 only worse). 0 = off
+COLOR_ASK_END = True         # (2026-11-25, user) before the finish: the parts picture / sheet and "I think it is finished. Finish now?
+COLOR_ASK_END_MIN = 0.0      #   [Y/n]" - 0 = it waits for the answer, also all night (user: "I come in the morning and decide"; the brush
+                             #   is rinsed after every pass); > 0 = no answer within this many minutes is Y. n = LOOK AGAIN:
+COLOR_LOOK_AGAIN_PASSES = 6  # (2026-11-29: was 3; the diagnosis now ends it sooner when nothing important is left)   this many passes from whole parts and shapes with looser keys and random guesses, then it asks again
+COLOR_LOOK_AGAIN_GUESSES = 12  #   random guesses per pass (1-3 paints, a random smoothing, either order), ranked by the forecast
+COLOR_LOOK_AGAIN_SHARE = 0.5   #   one of those promising at least this share of the best is tried (not always the best: the camera decides)
+COLOR_LOOK_AGAIN_MIN_GAIN = 0.03  #   the least a guess must promise
 COLOR_FINISH = True          # then THE FINISH (color_lines.py): edge passes along the picture's lines (TEED on ComfyUI, else a
                              # local line drawing) where the sheet is too light there, and light accents with white; then the signature
 COLOR_LINES_SOURCE = "teed"  # "teed" (ComfyUI, cached in ko/comfy/<name>_teed.png; local when ComfyUI is off) or "local"
@@ -665,6 +702,32 @@ COLOR_DARK_GLAZE_LUM = 0.6   # glaze (one coat lets through less than this of th
 COLOR_LATE_OPAQUE_MAX_SHARE = 0.10  # LATE OPAQUES SMALL (run K pass 31: opaque green on 40% -> 3.8 worse): in the detail stage a
 COLOR_LATE_OPAQUE_OFF_FIGURE = False  # covering paint on at most this share, where it helps most, and off the figure's inside ...
 COLOR_LATE_OPAQUE_FIGURE_EDGE_MM = 2.0  # ... (the figure's edge this wide stays free for it)
+COLOR_SHAPES = True          # 2026-11-24 (color_shapes.py, theory ch. 10-14): PARTS from ComfyUI's segmentation (+ the face as its own
+                             #   part), SHAPES inside them by colour; every pass SNAPS to the shapes' borders - forms instead of blobs
+COLOR_SNAP_FULL = 0.6        #   a shape the pass wants for this share or more: painted whole
+COLOR_SNAP_NONE = 0.15       #   ... under this share: left out; in between only the wanted part, never across the border
+COLOR_CONNECT_MM = 6.0       # (2026-11-25, user: "the yellow patches could be one stroke - do not be afraid to connect the surfaces")
+COLOR_CONNECT_TOL = 2.0      #   patches of one pass closer than COLOR_CONNECT_MM are joined through the spots between them where the
+                             #   paint makes it at most this much worse (dE), inside the same parts only. 0 mm = off
+COLOR_SHAPE_KEYS = 3         # (2026-11-25, user: "compare the light values of parts - under the chin, the neck") the key per SHAPE too:
+COLOR_SHAPE_KEY_DRIFT = 6.0  #   at most this many shapes off their own median by more than this (dE) get a pass over the whole shape
+COLOR_SHAPE_KEY_MIN_SHARE = 0.002  #   shapes smaller than this share of the picture are left to the spots
+COLOR_KEY = True             # THE KEY OF A PART: a part whose median colour on the sheet drifted from the picture's gets a pass over
+COLOR_KEY_DRIFT = 8.0        #   the WHOLE part (one glaze over the face, then the spots) when off by more than this (dE of the medians)
+COLOR_KEY_BONUS = 1.0        #   ranked this many times its key's gain (forecast 2026-11-24: 2.0 made dE 16.0, 1.0 made 13.7)
+COLOR_KEY_PARTS = 1          #   at most this many parts looked at per pass (the most drifted)
+COLOR_FACE_LINES = True      # the face's own drawing for the finish: the head enlarged 4x, TEED + face mesh on ComfyUI; irises as dabs
+COLOR_FACE_IRIS_MM = 1.6     #   the size of an iris dab
+COLOR_RESET_Z_NUDGE = True   # a new picture (make): your Z correction (z_nudge.json) set back to 0 - the old sheet's is not this one's
+COLOR_USE_PRIOR = False      # the test sheet's values (ko/cp_prior.json) as start values and as the band below. OFF (user 2026-11-24:
+                             #   the paints are mixed by eye for every picture - the test teaches how paints BEHAVE, not their values)
+COLOR_PRIOR_BAND = 2.0       # 2026-11-24: what passes learn about a paint stays within this factor of the TEST SHEET's optical density
+                             #   (ko/cp_prior.json from density_test.py); 0 = no band. The paints are mixed by eye, so the test is a start,
+                             #   not the truth - but learning from passes read nonsense before (cyan 98 % transparent, green violet)
+COLOR_PRIOR_R_BAND = 0.15    #   ... and a covering paint's own colour r within +- this of the test's
+COLOR_DIP_FACTOR = {"black_o": 0.5, "red_o": 0.55, "green_o": 0.65, "blue_o": 0.8}   # paints that run out sooner dip more often:
+                             #   DIP_MIN/MAX_MM x this (test 2026-11-24, one dip along 143 mm: opaque black lost 70 %, magenta 62 %,
+                             #   green 46 %, cyan 23 %)
 COLOR_KEEP_LAST_SHEET = True # a paint measured by the last sheet's PASSES keeps that value; the new test band replaces it only when
                              # it is clearly another colour (a new mix). Before: every new run took the weaker test-band values
 COLOR_SAME_SHEET_MIN = 0.004 # pass 1 resumed: the new blank photo differs from the run before's in this .. COLOR_SAME_SHEET_MAX of
@@ -674,3 +737,31 @@ CUP_KEEP_LOWER = True        # the brush check's "brush too high, lower" stays f
 COLOR_COVER_FIRST = True     # (2026-11-23) a spot's stack of coats is planned covering paints (whites, opaques) first, glazes over
 COLOR_WHITE_NEUTRAL_C = 12.0 # a white also where the picture is whitish (chroma under this) ...
 COLOR_WHITE_NEUTRAL_DC = 8.0 # ... and the sheet more coloured than the picture by more than this
+
+PAUSE_REDIP_MIN = 3.0       # (2026-11-29, user) PAUSE: P in the painting window or the file ko/PAUSE; after a pause longer than this the
+                            #   brush is rinsed and dipped again in the same cup before it goes on
+
+FLOW_STROKES = True        # (2026-11-29, user) strokes ALONG THE FORM: flow_field.py (TEED edges + pose + his Poteza2 drawings + depth
+                           #   contour lines, cached ko/comfy/<name>_flow.npy); bands become curves along it, leaves lie along it
+FLOW_SHAPE_CUT = True      # every pass cut by the template's shapes (cp_shapes.npz): each shape filled on its own
+FLOW_MAX_LEN_MM = 90.0     # the longest curve along the form
+FLOW_MAX_BEND_COS = 0.8    # a curve stops where it would turn more than ~37 degrees in one step
+PREVIEW_SIDE_LINES = 22     # (2026-11-29, user) the live preview: this many terminal lines in a column right of the paper (0 = off)
+COLOR_WHITE_MAX_SHARE = 0.25  # (2026-11-29, user + pass 37: white over 58 % = -6.2) a white pass stays LOCAL: at most this share of the
+                           #   picture, the spots where it helps most; never over a whole big part as its key
+COLOR_LOOK_AGAIN_MAX_SHARE = 0.25  # (2026-11-29) 'look again' ideas over more of the sheet than this are left out
+COLOR_DIAG_KEY = 4.0       # (2026-11-29) FRESH EYES after 'no': a part counts as a problem when its lightness is this far from the picture,
+COLOR_DIAG_COLOUR = 6.0    #   or its colour (median a/b) this far; and every light-dark relation between parts the sheet turned round
+COLOR_DIAG_DONE = 2.0      #   the worst problem under this weight = nothing important left: the colour is done
+COLOR_DIAG_CHOOSE = True   #   look again takes the idea that hits the worst problems most (False: a random good one, as before)
+COLOR_LAYERS = True        # (2026-11-29, user) PAINTING IN LAYERS: the background first (ko/comfy/<name>_bg.png, the figure inpainted away),
+                           #   then the figure (ko/comfy/<name>_person.png) with an opaque underlayer, then the whole. F = next layer
+COLOR_LAYER_GROW_MM = 1.5  #   the figure layer reaches this far over the figure's outline
+COLOR_LAYER_OPAQUE_FIRST = True  #   the figure layer starts with a covering paint
+COLOR_SCREENS = True       # (2026-11-29, Muhovič's grammar of light screens) at a depth break only the FRONT plane's side stays crisp,
+COLOR_SCREENS_MM = 3.0     #   the plane behind opens towards it; this far across the break is looked at
+COLOR_PROTECT = True       # (2026-11-29) THE TOP LAYER PROTECTED: spots already near the picture (dE under COLOR_PROTECT_DE) in patches
+COLOR_PROTECT_DE = 5.0     #   bigger than COLOR_PROTECT_MIN_MM are left out of the passes (not the finish): corrections go round them
+COLOR_PROTECT_MIN_MM = 4.0
+FLOW_DEPTH_SIZE = True     # (2026-11-29) SPATIAL KEY: leaves smaller the farther the plane (depth beside the pass picture)
+FLOW_DEPTH_FAR = 0.6       #   the farthest plane's leaves are this share of the near ones

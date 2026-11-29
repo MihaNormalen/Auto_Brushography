@@ -246,6 +246,10 @@ def leaf_strokes(area, dmask, res, cfg, rng, centre_line, extend_ends, field):
     win = max(3, int(target_px) | 1)
     busy = cv2.GaussianBlur(cv2.boxFilter(rim, -1, (win, win), normalize=False) / (2.0 * win), (0, 0), 0.5 * win)
     shrink = 1.0 / (1.0 + float(cfg.get("leaf_detail", 0.6)) * np.clip(busy - 1.0, 0.0, 3.0))
+    dc = cfg.get("depth_crop")
+    if dc is not None and dc.shape == shrink.shape:          # (2026-11-29) SPATIAL KEY: far planes get smaller leaves
+        far = float(cfg.get("flow_depth_far", 0.6))
+        shrink = shrink * (far + (1.0 - far) * np.clip(dc, 0.0, 1.0))
     # a little variety that changes slowly over the shape (neighbouring leaves differ, but not like noise)
     noise = cv2.GaussianBlur(np.array([[rng.uniform(-1, 1) for _ in range(W)] for _ in range(H)], np.float32), (0, 0), max(1.0, wmax))
     noise = noise / max(1e-6, float(np.abs(noise).max()))

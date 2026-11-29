@@ -3,6 +3,8 @@
     python density_test.py make            # ko/dt/: the pass pictures, ko/dt/layout.json, ko/dt/simulation.png (the model's guess)
     python density_test.py paint           # all 48 jobs, drying between the rounds (one night)
     python density_test.py paint 17        # from job 17 on (after a stop; the sheet must not move)
+    python density_test.py dots            # 2026-11-24: the dabs again (they were lost in round 1), right of the rows: jobs 49-60
+    python density_test.py paint 49        # then paint them (the probe of the sheet is reused: no new marks)
 
 THE SHEET (the paper of the colour runs, 363 x 246 mm; the picture 330 x 212 mm):
   left, THE MATRIX OF OVERLAPS, 12 x 12:
@@ -113,6 +115,33 @@ def make():
     print("next:  python density_test.py paint      (a fresh sheet, the palette filled, about 4-5 hours)")
 
 
+def add_dots():
+    """Round 4: one job per paint, ONE DIP: dabs of 2 / 3.5 / 5 mm (three of each) in the free strip right of the single-coat
+    rows, on the same row as the paint's own row. Added to layout.json as jobs 49-60 (round 1's dabs were lost: paint.py gave
+    small shapes standing alone no stroke - fixed 2026-11-24, DOT_KEEP_ALONE)."""
+    L = json.load(open(LAYOUT))
+    L["jobs"] = [j for j in L["jobs"] if j["round"] < 4]
+    x0 = L["rx"] + 78.0                                       # right of the drain strokes (they end at rx + 74)
+    w, h = int(W_MM * PX), int(H_MM * PX)
+    n = len(L["jobs"])
+    for k, p in enumerate(L["order"]):
+        y = L["rows"][k] + 5.0
+        sh = []
+        for j, d in enumerate((2.0, 3.5, 5.0)):
+            for m in range(3):
+                sh.append(["dab", x0 + j * 16.0 + m * 5.5, y, d])
+        n += 1
+        job = {"round": 4, "paint": p, "kind": "dots", "shapes": sh, "n": n, "picture": f"job{n:02d}.png"}
+        img = np.full((h, w, 3), 255, np.uint8)
+        img[draw(sh, np.zeros((h, w), np.uint8)) > 0] = colour_of(p)
+        cv2.imwrite(os.path.join(DIR, job["picture"]), img)
+        L["jobs"].append(job)
+    if x0 + 2 * 16.0 + 2 * 5.5 + 2.5 > W_MM:
+        raise SystemExit("the dots do not fit on the picture")
+    json.dump(L, open(LAYOUT, "w"), indent=1)
+    print(f"dots: jobs {L['jobs'][48]['n']}-{n} added (x {x0:.0f}-{x0 + 43.5:.0f} mm). Paint them:  python density_test.py paint 49")
+
+
 def coat_values():
     """The model's guess of every paint: the glazes as the strokes measured them (2026-11-23), the others as run K learned."""
     import color_paint as CP
@@ -176,20 +205,26 @@ def run_job(j, L, first):
     settings.REPAIR_AT_END = False                            # nothing painted again: we measure what one go does
     settings.RINSE_BEFORE_JOB = first
     settings.INFILL_STYLE = "bands" if j["kind"].startswith("band") else "skeleton"
-    single = j["kind"] == "single"
+    single = j["kind"] in ("single", "dots")
     for k_, v_ in (("DIP_MIN_MM", 10000.0 if single else None), ("DIP_MAX_MM", 10000.0 if single else None),
                    ("DIP_BY_WIDTH", False if single else None)):
         key = "_plain_" + k_
         if not hasattr(settings, key):
             setattr(settings, key, getattr(settings, k_))
         setattr(settings, k_, getattr(settings, key) if v_ is None else v_)   # one dip for the whole row (single coats)
+    if not hasattr(PT, "_find_layers_plain"):
+        PT._find_layers_plain = PT.find_layers
+    if j["kind"] == "dots":                                   # a few dots are under 0.3 % of the picture: still a colour layer
+        PT.find_layers = lambda rgb, *a, **k: PT._find_layers_plain(rgb, *a, **{**k, "min_share": 0.0002})
+    else:
+        PT.find_layers = PT._find_layers_plain
     PB.PROBE_COLOR = CP.PROBE_PAINT
     PT.first_layer_color = lambda *a_, **k_: CP.PROBE_PAINT
     PT.JOB_INFO, PT.TEST_STROKES = None, []
     argv = [os.path.join("ko", "dt", j["picture"]), "--rotate", "0", "--margin", f"{L['margin_mm']:g}", "--color", "auto",
             "--yes"] + CP.cup_arg(j["paint"])
     probe_file = os.path.join(HERE, "probe_result.json")
-    if not first and os.path.isfile(probe_file):
+    if (not first or j["n"] > 1) and os.path.isfile(probe_file):          # a restart on the same sheet keeps its probe
         argv += ["--probe_file", probe_file, "--probe_max_age_h", "24"]
     argv += ["--paper_keep", os.path.join(DIR, "paper.json"), "--scene_keep", os.path.join(DIR, "scene.json")]
     print(f"\n{'=' * 100}\ndensity test: JOB {j['n']} of {len(L['jobs'])} - round {j['round']}, {paints_show()[j['paint']]}, "
@@ -227,10 +262,12 @@ def paint(start=1):
 
 
 def main(argv):
-    if not argv or argv[0] not in ("make", "paint"):
+    if not argv or argv[0] not in ("make", "paint", "dots"):
         raise SystemExit(__doc__)
     if argv[0] == "make":
         make()
+    elif argv[0] == "dots":
+        add_dots()
     else:
         paint(int(argv[1]) if len(argv) > 1 else 1)
 

@@ -143,8 +143,20 @@ def detect(frame, H, H_inv, paper_poly_px=None, debug_png=None):
         print(f"cups: the camera sees {len(pieces)} holder piece(s) of about {lay['L']:g} x {lay['W']:g} mm, not 2 "
               f"(are both holders in the picture, the toolhead out of the way?)")
         return None
-    # fine fit: each holder moved (up to CUP_FIT_MM, both ways) until its 6 cups' rims lie on the white walls the camera sees.
-    # A holder's light area is a rough guide only (shadowed walls, paint, the other holder not exactly in line)
+    fine_fit(frame, H, H_inv, pieces, lay, N)
+    if any(abs(p["fit"][1]) >= float(_set("CUP_FIT_MM", 8.0)) or abs(p["fit"][2]) >= float(_set("CUP_FIT_MM", 8.0)) for p in pieces):
+        print(f"cups: a holder fitted at the edge of the search ({[p['fit'] for p in pieces]}): check cups_detect.png")
+    if any(p["fit"][0] < 0.15 for p in pieces):
+        print(f"cups: the cups' rims are not clearly seen (fit {[p['fit'][0] for p in pieces]}): check cups_detect.png")
+    return cups_from_pieces(pieces, H, paper_poly_px, N, lay, frame, H_inv, debug_png)
+
+
+def fine_fit(frame, H, H_inv, pieces, lay, N, R=None):
+    """Each holder moved (up to CUP_FIT_MM, both ways) until its 6 cups' rims lie on the sharp edges the camera sees.
+    pieces: [{"c": middle (mm), "u": along}] - changed in place, "fit" = (score, moved along, moved across)."""
+    import cv2
+    import vision as V
+    h_img, w_img = frame.shape[:2]
     k_rim = seen_bigger(float(_set("CUP_RIM_MM", 27.0)))
     # the inner edge of every cup's rim: a sharp brightness step whether the cup is empty (white rim, shaded inside) or full
     a_w, b_w = lay["inside"][0] / 2, lay["inside"][1] / 2
@@ -153,7 +165,7 @@ def detect(frame, H, H_inv, paper_poly_px=None, debug_png=None):
     grey = cv2.GaussianBlur(cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY).astype(np.float32), (0, 0), 1.5)
     grad = cv2.magnitude(cv2.Sobel(grey, cv2.CV_32F, 1, 0), cv2.Sobel(grey, cv2.CV_32F, 0, 1))
     lightf = grad / (float(np.percentile(grad, 99.5)) or 1.0)
-    R = float(_set("CUP_FIT_MM", 8.0))
+    R = float(_set("CUP_FIT_MM", 8.0)) if R is None else float(R)
     for p in pieces:
         v_ = np.array([-p["u"][1], p["u"][0]])
         rel = np.array([(a_, b_) for a_ in lay["along"] for b_ in lay["across"]])          # the 6 cup centres in the piece
@@ -169,10 +181,12 @@ def detect(frame, H, H_inv, paper_poly_px=None, debug_png=None):
                     best = (sc, da, db)
         p["c"] = p["c"] + best[1] * p["u"] + best[2] * v_
         p["fit"] = (round(best[0], 2), round(best[1], 1), round(best[2], 1))
-    if any(abs(p["fit"][1]) >= R or abs(p["fit"][2]) >= R for p in pieces):
-        print(f"cups: a holder fitted at the edge of the search ({[p['fit'] for p in pieces]}): check cups_detect.png")
-    if any(p["fit"][0] < 0.15 for p in pieces):
-        print(f"cups: the cups' rims are not clearly seen (fit {[p['fit'][0] for p in pieces]}): check cups_detect.png")
+    return pieces
+
+
+def cups_from_pieces(pieces, H, paper_poly_px, N, lay, frame=None, H_inv=None, debug_png=None):
+    """The 12 cup places from the two fitted holder middles (end to end), the opaque column nearer the paper."""
+    import vision as V
     # one axis for both: from the first piece's middle to the second's (end to end)
     p0, p1 = sorted(pieces, key=lambda p: (p["c"][0], p["c"][1]))
     u = p1["c"] - p0["c"]
@@ -210,8 +224,30 @@ def detect(frame, H, H_inv, paper_poly_px=None, debug_png=None):
            "u": [round(float(u[0]), 4), round(float(u[1]), 4)], "to_paper": [round(float(vp[0]), 4), round(float(vp[1]), 4)],
            "pieces": [{"c": [round(float(p["c"][0]), 2), round(float(p["c"][1]), 2)], "fit": p.get("fit")} for p in (p0, p1)],
            "cups": cups}
-    if debug_png:
+    if debug_png and frame is not None:
         draw(frame, H_inv, out, debug_png)
+    return out
+
+
+def refit(frame, H, H_inv, paper_poly_px, saved):
+    """The camera does not detect the holders (2026-11-14..29: the white walls merge with the white rail): fine-fit the SAVED
+    holder middles to the rims seen now (CUP_REFIT_MM search) and rebuild the cups. None if the rims are not clearly seen."""
+    import vision as V
+    if not saved or not saved.get("pieces") or not saved.get("u"):
+        return None
+    lay = layout()
+    h_img, w_img = frame.shape[:2]
+    N = np.array(V.pixel_to_mm(H, w_img / 2.0, h_img / 2.0))
+    u = np.array(saved["u"], float)
+    pieces = [{"c": np.array(pc["c"], float), "u": u} for pc in saved["pieces"]]
+    fine_fit(frame, H, H_inv, pieces, lay, N, R=float(_set("CUP_REFIT_MM", 6.0)))
+    if any(p["fit"][0] < float(_set("CUP_REFIT_MIN_SCORE", 0.2)) for p in pieces):
+        print(f"cups: refit - the rims are not clearly seen ({[p['fit'] for p in pieces]}): the saved places stay")
+        return None
+    out = cups_from_pieces(pieces, H, paper_poly_px, N, lay)
+    out["source"] = "refit"
+    print(f"cups: refit to the rims the camera sees: holders moved {[(p['fit'][1], p['fit'][2]) for p in pieces]} mm "
+          f"(along, across), fit {[p['fit'][0] for p in pieces]}")
     return out
 
 
@@ -334,14 +370,34 @@ def choose(frame, H, H_inv, paper_poly_px, saved=None):
                   f"cups: CUP_SHIFT_MM changed to {seen.get('shift')}: the corrected places are used")
             seen["dips"] = saved.get("dips", {})
             seen["deeper"] = saved.get("deeper", {})
+            seen["used"] = saved.get("used", {})                     # when each cup was last used (the stir before use)
             if saved.get("lower") is not None:                  # the brush check's "too high" stays (2026-11-23: it was lost)
                 seen["lower"] = saved["lower"]
             cs = seen
     elif seen:
         cs = seen
     elif saved:
-        print("cups: the camera does not find the palette now: its last known place is used (cups.json)")
-        cs = saved
+        rf = None
+        if bool(_set("CUP_REFIT", True)):
+            try:
+                rf = refit(frame, H, H_inv, paper_poly_px, saved)
+            except Exception as e:
+                print(f"cups: refit failed ({e})")
+        if rf is not None:
+            d = max(math.dist(a["xy"], b["xy"]) for a, b in zip(rf["cups"], saved["cups"]))
+            if d <= float(_set("CUP_REFIT_KEEP_MM", 0.7)):
+                print(f"cups: the camera does not detect the holders; the rims say the saved places are right ({d:.1f} mm)")
+                cs = saved
+            else:
+                print(f"cups: the camera does not detect the holders; the rims put the cups {d:.1f} mm from the saved places: "
+                      f"the refitted places are used")
+                for k in ("dips", "deeper", "used", "lower"):
+                    if saved.get(k) is not None:
+                        rf[k] = saved[k]
+                cs = rf
+        else:
+            print("cups: the camera does not find the palette now: its last known place is used (cups.json)")
+            cs = saved
     if cs is None:
         return None
     empty = json.load(open(EMPTY_FILE)) if os.path.isfile(EMPTY_FILE) else None
@@ -462,6 +518,89 @@ def go_deeper(n):
     return f"its next dips go {now - dip_depth(cs, n, 0):.1f} mm deeper ({dip_depth(cs, n, 0):.2f} mm over the floor)"
 
 
+STIR_NEXT = set()        # cups to stir at their next dip (color_paint sets it: a cup not used for CUP_MIX_IDLE_MIN)
+
+
+def stir_gcode(cs, cup, touch, p, z_dip, h, ft, dips_now=0):
+    """STIR BEFORE USE (2026-11-25; the idea of Jani Pirnat: the paint settles in the cups; the user's form of it: stir just
+    before the cup is used, not all cups while a pass dries). 2026-11-26 (user: the old ellipse stayed by the walls, the middle
+    was not mixed): CUP_MIX_S seconds of whole cycles of (1) a ZIGZAG across the cup, stepping along it CUP_MIX_ZIGZAG_MM
+    apart, LOW (lifts what settled on the floor), (2) ELLIPSES from CUP_MIX_WALL_MM inside the walls in to a small one in the
+    middle, CUP_MIX_BOB_MM HIGHER (spreads it through the paint), (3) the zigzag back, (4) the ellipses the other way round.
+    Never below CUP_DIP_END_MM over the floor. Then up, the rinse and the blot (the brush is full to the ferrule), and back
+    over the cup for the ordinary dip."""
+    if cup["n"] not in STIR_NEXT or dips_now != 0 or float(_set("CUP_MIX_S", 0.0) or 0.0) <= 0:
+        return []                                                          # only the job's first dip in that cup
+    lay = layout()
+    u, vp = np.array(cs["u"]), np.array(cs["to_paper"])
+    ctr = np.array(cup["xy"], float)
+    wall = float(_set("CUP_MIX_WALL_MM", 5.0))
+    a, b = max(1.0, lay["inside"][0] / 2 - wall), max(1.0, lay["inside"][1] / 2 - wall)
+    feed = int(_set("CUP_MIX_FEED", 1500))
+    secs = float(_set("CUP_MIX_S", 60.0))
+    zig = max(1.0, float(_set("CUP_MIX_ZIGZAG_MM", 3.0)))
+    zw = float(_set("CUP_MIX_ZIGZAG_WALL_MM", 7.5))                      # the zigzag keeps further from the walls: it runs LOW,
+    za, zb = max(1.0, lay["inside"][0] / 2 - zw), max(1.0, lay["inside"][1] / 2 - zw)   # where the cup is narrower and the
+    xs = list(np.arange(-za, za + 1e-6, zig))                             # brush splays (2026-11-27: it hit the edge at Y-)
+    if xs[-1] < za - 0.5:
+        xs.append(za)
+    zz = []
+    for i, x in enumerate(xs):                                             # across the cup, side to side, stepping along it,
+        yz = zb * math.sqrt(max(0.0, 1.0 - (x / za) ** 2))                 # inside an ellipse: never into a corner
+        y0, y1 = (-yz, yz) if i % 2 == 0 else (yz, -yz)
+        zz += [(x, y0), (x, y1)]
+    ell, n_ell, pts = [], 3, 24
+    for k in range(n_ell):                                                 # the outer ellipse in to a small one in the middle
+        s = 1.0 - k * 0.7 / (n_ell - 1)
+        ell += [(s * a * math.cos(2 * math.pi * i / pts), s * b * math.sin(2 * math.pi * i / pts)) for i in range(pts + 1)]
+    bob = float(_set("CUP_MIX_BOB_MM", 2.0))
+    z_lo = h["floor"] + float(_set("CUP_DIP_END_MM", 0.5))                # never lower than the lowest dip
+    z_mix = max(z_dip, z_lo)
+    parts = [(zz, z_mix), (ell, z_mix + bob), (zz[::-1], z_mix), ([(x, -y) for x, y in ell], z_mix + bob)]
+    plen = lambda q: sum(math.dist(q[i], q[i + 1]) for i in range(len(q) - 1))
+    need, done, seq = secs * feed / 60.0, 0.0, []
+    while done < need or not seq:
+        for prt in parts:
+            seq.append(prt); done += plen(prt[0])
+            if done >= need:
+                break
+    at = lambda x, y: ctr + x * u + y * vp
+    q0 = at(*seq[0][0][0])
+    out = [f"; STIR cup {cup['n']}: zigzag {len(xs)} x {2 * zb:.0f} mm (low, {zw:g} mm from the walls) + ellipses, {len(seq)} parts, {done:.0f} mm "
+           f"({done * 60.0 / feed:.0f} s), then rinse",
+           f"G0 X{q0[0]:.3f} Y{q0[1]:.3f} F{ft}",
+           f"G1 Z{h['rim'] + 1.0:.3f} F3000", f"G1 Z{z_mix:.3f} F{int(_set('CUP_DIP_FEED', 600))}"]
+    for pts_, zr in seq:
+        for x, y in pts_:
+            q = at(x, y)
+            out.append(f"G1 X{q[0]:.3f} Y{q[1]:.3f} Z{zr:.3f} F{feed}")
+    # DRAIN (2026-11-29, user: 'after the stir it does not drain'): back to the middle, slowly up to just over the paint, a pause
+    # (the drops run back), then a slow wipe across the rim facing the paper - as after an ordinary dip - before the rinse
+    lift_f, wipe_f = int(_set("CUP_LIFT_FEED", 400)), int(_set("CUP_WIPE_FEED", 600))
+    z_wipe = h["rim"] - float(_set("CUP_WIPE_BELOW_RIM_MM", 1.5))
+    w0 = ctr + vp * (lay["inside"][1] / 2 - 4.0)
+    w1 = ctr + vp * (lay["inside"][1] / 2 + lay["wall"] + float(_set("CUP_WIPE_PAST_RIM_MM", 1.5)))
+    acc_w, acc_t = int(_set("CUP_WIPE_ACCEL", 300)), int(_set("ACCEL_TRAVEL", 12000))
+    out += ["; drain after the stir", "M400", f"M204 P{acc_w} T{acc_w}",
+            f"G1 X{ctr[0]:.3f} Y{ctr[1]:.3f} Z{min(z_mix + float(_set('CUP_DRIP_RISE_MM', 6.0)), z_wipe):.3f} F{lift_f}",
+            f"G4 P{int(_set('CUP_MIX_DRAIN_MS', 2500))}",
+            f"G1 X{w0[0]:.3f} Y{w0[1]:.3f} Z{z_wipe:.3f} F{lift_f}",
+            f"G1 X{w1[0]:.3f} Y{w1[1]:.3f} F{wipe_f}",
+            f"G1 Z{h['rim'] + 3.0:.3f} F{lift_f}", "M400", f"M204 P{acc_t} T{acc_t}", f"G0 Z{h['safe']:.3f} F3000"]
+    try:
+        import rinse as RN
+        r = RN.load()
+    except Exception:
+        r = None
+    if r is not None:
+        out += RN.gcode(r, touch, (float(p[0]), float(p[1])), ft)
+    else:
+        out.append("; (no rinse container: the stir goes straight on to the dip)")
+    out += [f"G0 Z{h['safe']:.3f} F3000", f"G0 X{p[0]:.3f} Y{p[1]:.3f} F{ft}",
+            f"; CUP {cup['n']} ({cup['kind']}) the dip after the stir"]       # (the safety check: inside a cup again)
+    return out
+
+
 def dip_gcode(cs, cup, touch, dips_now, feed_travel, wipe_feed, start_xy=None, z_low=None):
     """One dip in `cup` as G-code lines, from wherever the brush is to the exit point beside the palette (at the safe height).
     The block keeps the shape paint.py and the repair expect: '; --- DIP CYCLE ---' first, the first 'G0 X' over the cup.
@@ -495,7 +634,7 @@ def dip_gcode(cs, cup, touch, dips_now, feed_travel, wipe_feed, start_xy=None, z
                  f"G0 X{p[0]:.3f} Y{p[1]:.3f} F{ft}"]
     else:                                                                   # already at / over the palette (after a rinse)
         head += [f"G0 Z{h['safe']:.3f} F3000", f"G0 X{p[0]:.3f} Y{p[1]:.3f} F{ft}"]
-    out = head + [
+    out = head + stir_gcode(cs, cup, touch, p, z_dip, h, ft, dips_now) + [
            f"G1 Z{h['rim'] + 1.0:.3f} F3000",
            f"G1 Z{z_dip:.3f} F{int(_set('CUP_DIP_FEED', 600))}"]           # slowly into the paint
     for i in range(int(_set("CUP_STIR_LOOPS", 1)) * 4 + 1):              # a small stir in the paint
@@ -509,7 +648,7 @@ def dip_gcode(cs, cup, touch, dips_now, feed_travel, wipe_feed, start_xy=None, z
     slide = (p - ctr).dot(u) + random.uniform(-1.0, 1.0) * float(_set("CUP_WIPE_SPREAD_MM", 6.0))   # not always the same spot
     slide = max(-(a_in - 4.0), min(a_in - 4.0, slide))
     w0 = ctr + u * slide + vp * (b_in - 4.0)                              # inside, near the wall facing the paper ...
-    w1 = ctr + u * slide + vp * (b_in + lay["wall"] + 1.5)                # ... across its top, the bristles bending over the rim
+    w1 = ctr + u * slide + vp * (b_in + lay["wall"] + float(_set("CUP_WIPE_PAST_RIM_MM", 1.5)))   # ... across its top, the bristles bending over the rim
     lift_f, wipe_f = int(_set("CUP_LIFT_FEED", 400)), int(_set("CUP_WIPE_FEED", 600))
     acc_w, acc_t = int(_set("CUP_WIPE_ACCEL", 300)), int(_set("ACCEL_TRAVEL", 12000))
     out += ["; wipe on the rim",                                         # (the live preview shows WIPE)
