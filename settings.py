@@ -593,14 +593,18 @@ BLOB_LEAD_AIR_MM = 0.6      # how far above the paint the brush starts each blob
 BLOB_DEPTH_FROM_WIDTH = True # False = blobs keep the fixed contact depth, as before
 
 # Leaves (INFILL_STYLE = "leaf"). Every run also saves <output>_<colour>_strokes.png: the leaves in colour with their strokes
-LEAF_TARGET_MM = 10.0        # (6 = finer, more photos) usual leaf width: as many leaves across a shape as fit at about this width (thin arm = one leaf)
-LEAF_WIDTH_MM = (4.0, 14.0)  # narrowest and widest leaf
+LEAF_TARGET_MM = 14.0  # (2026-11-30: broader; was 10)
+#        # (6 = finer, more photos) usual leaf width: as many leaves across a shape as fit at about this width (thin arm = one leaf)
+LEAF_WIDTH_MM = (5.0, 18.0)  # (2026-11-30: was 4..14)
+#  # narrowest and widest leaf
 LEAF_WHOLE_MAX = 4           # a long shape that at most this many full-length strokes fill (end to end, along its curve) is painted so: no small leaves. 0 = off
 LEAF_WHOLE_COVER = 0.05      # ... when they cover at most this much less of it than the leaves would (0.05 = 5 % less; else the usual leaves)
-LEAF_ASPECT = (4.0, 10.0)    # leaf length = this many times its width: it grows along the form as far as the shape lets it
+LEAF_ASPECT = (2.5, 5.0)  # (2026-11-30: shorter, broader leaves - long thin ones read as hatching; was 4..10)
+#    # leaf length = this many times its width: it grows along the form as far as the shape lets it
 LEAF_VARIETY = 0.25          # how much leaf sizes vary over the shape (0 = all alike)
 LEAF_TIERS = (1.0, 0.5, 0.3) # leaf sizes: big leaves first, then smaller ones for the gaps and corners
-LEAF_VEIN_VARIETY = 0.4      # veins in one leaf vary between (1 - this) and full width (0 = all as wide as the brush goes)
+LEAF_VEIN_VARIETY = 0.1  # (2026-11-30: veins as wide as the brush goes; was 0.4)
+#      # veins in one leaf vary between (1 - this) and full width (0 = all as wide as the brush goes)
 LEAF_DIRECTION = "alternate" # "alternate" = neighbouring veins run opposite ways (both tips even); "hand" = all one way (VORO_HAND_DEG)
 LEAF_OUTLINE = False         # one contour stroke along every shape's outline, after its leaves (crisp silhouettes; leaves stop inside it)
 LEAF_DETAIL = 0.6            # smaller leaves where the outline is busy (hands, hat, face): 0 = off, 1 = strong
@@ -763,5 +767,39 @@ COLOR_SCREENS_MM = 3.0     #   the plane behind opens towards it; this far acros
 COLOR_PROTECT = True       # (2026-11-29) THE TOP LAYER PROTECTED: spots already near the picture (dE under COLOR_PROTECT_DE) in patches
 COLOR_PROTECT_DE = 5.0     #   bigger than COLOR_PROTECT_MIN_MM are left out of the passes (not the finish): corrections go round them
 COLOR_PROTECT_MIN_MM = 4.0
-FLOW_DEPTH_SIZE = True     # (2026-11-29) SPATIAL KEY: leaves smaller the farther the plane (depth beside the pass picture)
+FLOW_DEPTH_SIZE = False  # (2026-11-30, user: thin hatching far away - width as broad as possible; was True)
+#     # (2026-11-29) SPATIAL KEY: leaves smaller the farther the plane (depth beside the pass picture)
 FLOW_DEPTH_FAR = 0.6       #   the farthest plane's leaves are this share of the near ones
+COLOR_NO_WAIT_MIN_GAIN = 0.05  # (2026-11-30 later: 0.10 -> 0.05)
+#  # (2026-11-30, user: it waited with 80 % of the sheet dry) a pass on the dry parts goes on at once when it
+                               #   brings at least this much by itself (dE, the whole picture), not only COLOR_NO_WAIT_SHARE of the best
+
+# (2026-11-30, user: "painting by shapes does not convince me" - pass 44 was 296 little patches) A PASS BY WHOLE SHAPES:
+COLOR_WHOLE_SHAPES = True          # after all the cuts a pass is decided shape by shape (color_shapes): whole or not at all
+COLOR_WHOLE_SHAPE_MIN_WANT = 0.3   #   a shape is considered when the pass wants at least this share of it
+COLOR_WHOLE_SHAPE_MIN_GAIN = 0.0  # (2026-11-30 night: was 0.5 - it killed the late passes)
+#   #   ... and painting all of it improves it on average by at least this (dE per spot)
+COLOR_PREVIEW_STROKES = True       # the live preview of a colour pass: the planned strokes (ribbons), not the pass picture's blobs
+COLOR_SHAPE_PATCH_MIN_MM2 = 30.0   # (2026-11-30 night) in shapes not painted whole: the wanted part stays when at least this big
+COLOR_NO_WAIT_STOP_GAIN = 0.10     # (2026-11-30 night) while the last pass dries, a pass on the dry parts needs only this promise
+                                   #   (not COLOR_STOP_GAIN, which still decides when the picture is done)
+
+# (2026-11-30 night, Muhovič: PROSTORSKI KLJUČI) - also by words: python color_paint.py paint N --nacin "okrepi plane, risba spredaj"
+COLOR_PLANE_KEY = 0.0              # the colour depth key: near planes purer/warmer, far greyer/cooler/lighter (0 = off; 0.6 = "okrepi plane")
+COLOR_PLANE_KEY_INVERT = False     #   ... the other way round ("obrni plane")
+COLOR_FINISH_EDGES_WHERE = "all"   # the finish's edges: "all" ("risba povsod") or "near" ("risba spredaj": the near planes and the figure)
+COLOR_FINISH_NEAR_MIN = 0.5        #   "near" = this far forward in the planes (0 far .. 1 near)
+
+# (2026-11-30 night, user: "the lines between the leaves are wrong logic; too much work at the end on these lines";
+#  "the signature should use a strong colour, this is a rule")
+COLOR_EDGE_REAL_LINES = True       # edges only where the picture has a real line (darker than both sides), not a step between areas
+COLOR_EDGE_VALLEY_MM = 3.0         #   ... a line narrower than this (the black-hat window)
+COLOR_EDGE_VALLEY_DL = 4.0         #   ... and at least this much darker than both sides (Lab L)
+COLOR_EDGE_PER_LINE_PAINT = True   # each line in the paint that suits it best (not one paint for all the lines of a pass)
+COLOR_EDGE_PASSES_MAX = 2          # (was 4)
+COLOR_LIGHT_PASSES_MAX = 1         # (was 3)
+COLOR_FINISH_EDGES_WHERE = "near"  # "drawing in front" by default (was "all"); the word "risba povsod" brings back everywhere
+COLOR_FINISH_DRY_MIN = 3.0         # thin finishing lines dry this many minutes, then the camera checks
+SIGN_STRONG_PAINTS = None          # the signature's paints; None = the opaque ones darkest over a mid-light sheet, darkest first
+COLOR_SIGN_MAX_LUM = 0.40         #   ... one coat over a mid-light sheet must be darker than this
+COLOR_KEEPER = True                # the keeper of relations prints after every photo (ko/cp_keeper.txt); it does not steer yet

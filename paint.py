@@ -2558,6 +2558,38 @@ def draw_stroke(img, pts, widths_mm, ppm, color, th0, aa=cv2.LINE_AA, mask=None)
             cv2.polylines(mask, [pts.reshape(-1, 1, 2)], False, 255, th0, aa)
 
 
+def contrast_of(col):
+    """(2026-11-30) A colour that shows against a paint's colour: dark for a light paint, light for a dark one (BGR)."""
+    lum = 0.114 * col[0] + 0.587 * col[1] + 0.299 * col[2]
+    return (35, 35, 35) if lum > 120 else (235, 235, 235)
+
+
+def draw_ribbon_lines(img, pts, widths_mm, ppm, color, th0, mask=None):
+    """(2026-11-30) The outline of a stroke (its width curve) and its middle path, in one colour, 1 px: on img (and mask)."""
+    if len(pts) < 2:
+        return
+    P = np.asarray(pts, np.float64)
+    seg = np.diff(P, axis=0)
+    L = np.hypot(seg[:, 0], seg[:, 1]) + 1e-9
+    nrm = np.stack([-seg[:, 1] / L, seg[:, 0] / L], 1)
+    nrm = np.vstack([nrm, nrm[-1:]])
+    nrm[1:-1] = nrm[1:-1] + nrm[:-2]
+    nrm /= np.hypot(nrm[:, 0], nrm[:, 1])[:, None] + 1e-9
+    if widths_mm is not None and len(widths_mm) == len(P):
+        half = 0.5 * np.asarray(widths_mm, np.float64) * ppm
+    else:
+        half = np.full(len(P), 0.5 * th0)
+    left = np.round(P + nrm * half[:, None]).astype(np.int32)
+    right = np.round(P - nrm * half[:, None]).astype(np.int32)
+    ring = np.vstack([left, right[::-1]]).reshape(-1, 1, 2)
+    mid = np.round(P).astype(np.int32).reshape(-1, 1, 2)
+    for tgt, c in ((img, color), (mask, 255)):
+        if tgt is None:
+            continue
+        cv2.polylines(tgt, [ring], True, c, 1, cv2.LINE_AA)
+        cv2.polylines(tgt, [mid], False, c, 1, cv2.LINE_AA)
+
+
 def _art_on_photo(art, frame, cfg, H):
     """The original artwork drawn into the camera picture where the plan puts it (None without a placement)."""
     warp = _art_warp(art, frame, cfg, H)
@@ -2620,6 +2652,7 @@ def draw_overlay(frame, H, H_inv, layers_out, dishes, cfg, det, out_png, art=Non
             for p in paths_mm:
                 pts = mm_to_px_array(H_inv, p)
                 draw_stroke(layer, pts, getattr(p, "widths", None), px_per_mm, layer_colour(name), th)
+                draw_ribbon_lines(layer, pts, getattr(p, "widths", None), px_per_mm, contrast_of(layer_colour(name)), th)
     for name, paths_mm in layers_out:                                          # test strokes: not in the artwork picture either
         for p in paths_mm:
             if getattr(p, "group", None) == "test":
@@ -3303,11 +3336,16 @@ class LivePreview:
         b = mm_to_px_array(Hi, [(first[0] + 10.0, first[1])])[0]
         ppm = float(np.hypot(*(b - a))) / 10.0                                     # camera pixels per mm
         th0 = max(1, int(round(self.plan["brush_w"] * ppm)))
+        lines = np.zeros((h, w, 3), np.uint8)                     # (2026-11-30) outline + middle path, drawn at full strength
+        lmask = np.zeros((h, w), np.uint8)
         for name, paths in self.plan["layers_out"]:
             col = layer_colour(name)
+            con = contrast_of(col)
             for p in paths:
                 pts = mm_to_px_array(Hi, p)
                 draw_stroke(img, pts, getattr(p, "widths", None), ppm, col, th0, mask=mask)
+                draw_ribbon_lines(lines, pts, getattr(p, "widths", None), ppm, con, th0, mask=lmask)
+        self._lines = (lines, lmask > 0)
         return img, mask > 0
 
     def _now(self):
@@ -3435,6 +3473,9 @@ class LivePreview:
                     if layer_img is None:
                         layer_img, layer_mask = self._plan_layer(frame.shape)
                     disp[layer_mask] = (0.65 * disp[layer_mask] + 0.35 * layer_img[layer_mask]).astype(np.uint8)
+                    ln_ = getattr(self, "_lines", None)
+                    if ln_ is not None and ln_[1].shape == layer_mask.shape:
+                        disp[ln_[1]] = ln_[0][ln_[1]]
                 h, w = disp.shape[:2]
                 frac = 1.0 if self.done else min(1.0, self.est_done / self.total_est)
                 el = time.time() - self.t0

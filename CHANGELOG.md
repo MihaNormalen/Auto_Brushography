@@ -1,5 +1,35 @@
 # Changes since v1.0
 
+## Colour painting, 2026-11-30 .. 12-01 (Mati in layers; the brushographer's words)
+
+- **Waiting replayed and fixed**: the no-wait decision after a pass was replayed offline (same photo, plan and code, the clock
+  set to 2 and 15 minutes after the pass). Three causes: transparent white dried like an opaque paint; the bar 'worth painting'
+  (`COLOR_STOP_GAIN`) also held while drying; whole shapes were too strict. Now: transparent white dries as a glaze, every wait
+  prints its reason, a lower bar while drying (`COLOR_NO_WAIT_STOP_GAIN`), and the machine waits only until the next part of
+  the sheet is dry (`next_dry_min`), then looks for work again.
+- **Broad strokes**: leaves no longer shrink with depth, shorter and broader (`LEAF_*`, `FLOW_DEPTH_SIZE` off) - the maps give
+  the direction, the brush paints as broad as makes sense.
+- **Passes by whole shapes** (`COLOR_WHOLE_SHAPES`, `whole_shapes`): a shape the pass wants for the most part gets it whole,
+  in the others only real patches (`COLOR_SHAPE_PATCH_MIN_MM2`) - no more confetti of 50-300 specks.
+- **Stroke preview**: the live window shows the planned strokes as brush-wide ribbons in the pass's paint, with their outline
+  (the width curve) and middle path in a contrasting colour (`COLOR_PREVIEW_STROKES`, `contrast_of`, `draw_ribbon_lines`).
+- **The finish**: edges only on real lines of the picture (darker than both sides - a black-hat test, `COLOR_EDGE_REAL_LINES`),
+  each line in the paint that suits it (`COLOR_EDGE_PER_LINE_PAINT`), drawing in the near planes by default
+  (`COLOR_FINISH_EDGES_WHERE` "near"), at most 2 edge + 1 light passes, thin lines dry 3 min (`COLOR_FINISH_DRY_MIN`).
+- **The signature in a strong colour** (the author's rule): the pass carrying it may only use dark covering paints, the darkest
+  over a mid-light sheet first (`SIGN_STRONG_PAINTS`, `COLOR_SIGN_MAX_LUM`).
+- **The keeper of relations** (`keeper.py`, `COLOR_KEEPER`; after J. Muhovič, spatial keys: every body has its own light
+  pattern): after every photo, pairs of neighbouring parts of the figure (MediaPipe + pose) - is the lighter one still lighter? -
+  and the sign of the figure's outline against the ground. Reports only (ko/cp_keeper.txt). On the sheet of 30 Nov it found the
+  arm that turned darker than the shirt from pass 30 on.
+- **The colour depth key** (`COLOR_PLANE_KEY`, `plane_key`): near planes purer and warmer, far ones greyer, cooler, lighter;
+  `COLOR_PLANE_KEY_INVERT` turns it round (differences count, not the direction).
+- **The brushographer's words** (`slovar.py`, `--nacin "..."` on make/paint, or ko/nacin.txt): phrases in Slovene, English,
+  German and French set the settings of a run (e.g. 'okrepi plane', 'drawing in front', 'sfumato', 'chiaroscuro', 'wet in
+  wet'); an unknown phrase is reported, never guessed. `slovar_html.py` builds an offline page: language, the prompt analysed,
+  the picture (or one loaded from disk) with an approximation of the words, the command (new sheet / continue, optionally a
+  ComfyUI style transfer first) and the picture's paints.
+
 ## Colour painting, 2026-11-27 .. 29 (third Mati run; upgrades after it)
 
 - **Strokes along the form** (`flow_field.py`, `FLOW_*`): a direction field per picture from the TEED edges, the body pose

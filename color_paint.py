@@ -237,6 +237,84 @@ def set_planes(L, Hp, Wp, focus=None):
     return _PLANES["fig"]
 
 
+def plane_key(target, L):
+    """(2026-11-30 night, Muhovič: PROSTORSKI KLJUČI e, ZRAČNA PERSPEKTIVA) THE COLOUR DEPTH KEY: the planes made more different
+    in the target - near purer, warmer, a little darker; far greyer, cooler, a little lighter. COLOR_PLANE_KEY = strength
+    (0 = off), COLOR_PLANE_KEY_INVERT = the other way round. The paper / the lightest (L > 90) stays."""
+    k = float(setting("COLOR_PLANE_KEY", 0.0) or 0.0)
+    if k <= 0 or L is None or L.shape != target.shape[:2]:
+        return target
+    t = L.astype(np.float32) / float(max(1, int(L.max())))         # 0 far .. 1 near
+    if bool(setting("COLOR_PLANE_KEY_INVERT", False)):
+        t = 1.0 - t
+    sgn = 2.0 * t - 1.0                                              # -1 far .. +1 near
+    out = target.astype(np.float64).copy()
+    w = k * (1.0 - np.clip((out[..., 0] - 90.0) / 6.0, 0.0, 1.0))
+    out[..., 1:] *= (1.0 + 0.5 * w * sgn)[..., None]                 # chroma: near purer, far greyer
+    out[..., 2] += 6.0 * w * sgn                                     # near warmer (+b), far cooler
+    out[..., 1] += 2.0 * w * sgn
+    out[..., 0] = np.clip(out[..., 0] - 4.0 * w * sgn, 0.0, 100.0)   # far a little lighter
+    print(f"color_paint: THE COLOUR DEPTH KEY {k:g}: " + ("INVERTED - the front lighter, greyer and cooler, the depth ever more intense"
+          if setting('COLOR_PLANE_KEY_INVERT', False) else "near planes purer and warmer, far ones greyer and cooler")
+          + " (COLOR_PLANE_KEY)")
+    return out
+
+
+def whole_shapes(m, Sh, gain, block=None, prot=None, wet=None, cap=None, px_mm2=None):
+    """(2026-11-30) A pass decided SHAPE BY SHAPE: whole shapes or none (see COLOR_WHOLE_SHAPES in settings.py)."""
+    n = int(Sh.max()) + 1
+    flat_s = Sh.ravel()
+    tot = np.bincount(flat_s, minlength=n).astype(np.float64)
+    allow = np.ones(m.shape, bool)
+    for x in (block, prot, wet):
+        if x is not None and x.shape == m.shape:
+            allow &= ~x
+    av = np.bincount(flat_s, weights=allow.ravel().astype(np.float64), minlength=n)
+    want = np.bincount(flat_s, weights=(m & allow).ravel().astype(np.float64), minlength=n)
+    net = np.bincount(flat_s, weights=(gain * allow).ravel().astype(np.float64), minlength=n)
+    per = net / np.maximum(av, 1)
+    keep = ((want / np.maximum(av, 1) >= float(setting("COLOR_WHOLE_SHAPE_MIN_WANT", 0.3)))
+            & (per >= float(setting("COLOR_WHOLE_SHAPE_MIN_GAIN", 0.5)))
+            & (av / np.maximum(tot, 1) >= 0.5) & (tot > 0))
+    if cap is not None:                                  # the caps: the best shapes (gain per spot) until the share is reached
+        order = [k for k in np.argsort(-per) if keep[k]]
+        keep[:] = False; acc = 0.0
+        for k in order:
+            if acc + av[k] / len(flat_s) > cap and acc > 0:
+                break
+            keep[k] = True; acc += av[k] / len(flat_s)
+    out = keep[Sh] & allow
+    k_ = int(keep.sum())
+    n_p = 0
+    min_mm2 = float(setting("COLOR_SHAPE_PATCH_MIN_MM2", 30.0) or 0.0)
+    if min_mm2 > 0 and px_mm2:
+        # (2026-11-30 night) MIXED: in the shapes not taken whole, the wanted part stays when it is a real patch - cut at the
+        # shapes' borders, so a patch never runs across a border; only the specks go
+        border = np.zeros(Sh.shape, bool)
+        border[:, 1:] |= Sh[:, 1:] != Sh[:, :-1]
+        border[1:, :] |= Sh[1:, :] != Sh[:-1, :]
+        part = (m & allow & ~keep[Sh] & ~border).astype(np.uint8)
+        n_c, lab_c, st_c, _ = cv2.connectedComponentsWithStats(part, connectivity=4)
+        if n_c > 1:
+            g_c = np.bincount(lab_c.ravel(), weights=gain.ravel(), minlength=n_c)
+            ok_c = (st_c[:, cv2.CC_STAT_AREA] * px_mm2 >= min_mm2) & (g_c > 0)
+            ok_c[0] = False
+            if cap is not None:                          # the caps: whole shapes first, then the best patches
+                room = cap - float(out.mean())
+                order = [k for k in np.argsort(-(g_c / np.maximum(st_c[:, cv2.CC_STAT_AREA], 1))) if ok_c[k]]
+                ok_c[:] = False
+                for k in order:
+                    a_k = st_c[k, cv2.CC_STAT_AREA] / float(Sh.size)
+                    if a_k > room:
+                        continue
+                    ok_c[k] = True; room -= a_k
+            n_p = int(ok_c.sum())
+            out |= ok_c[lab_c]
+    print(f"      shapes: {k_} whole of {int((want > 0).sum())} touched, + {n_p} patches inside shapes; "
+          f"{100 * out.mean():.1f}% of the picture")
+    return out
+
+
 def set_shapes(image, shape_hw, make_new=False):
     """Parts and shapes of the picture (color_shapes.py) into _CTX: made once per picture (make), loaded by paint.
     COLOR_SHAPES False, or none made: as before."""
@@ -681,6 +759,15 @@ def choose(now, target, done, fac, paints, Hp, Wp, stop_gain=None, smooth=None, 
             gs_ = (d_now - np.linalg.norm(lab1 - tg, axis=1)).reshape(H_, W_)
             thr_ = float(np.quantile(gs_[m], 1.0 - wcap_ / max(float(m.mean()), 1e-6)))
             m = clean(m & (gs_ >= thr_), Hp, Wp, 1.0)
+            if m.mean() < min_share:
+                continue
+        sh_w = _CTX.get("shapes")
+        if not fine and not small and sh_w is not None and sh_w.shape == m.shape and bool(setting("COLOR_WHOLE_SHAPES", True)):
+            m = whole_shapes(m, sh_w, (d_now - np.linalg.norm(lab1 - tg, axis=1)).reshape(H_, W_), block, prot,
+                             wet_p if avoided else None,
+                             cap=(wcap_ if (p.startswith("white") and within is None) else
+                                  float(setting("COLOR_LATE_OPAQUE_MAX_SHARE", 0.10)) if (_CTX.get("late") and is_white(p) and within is None)
+                                  else None), px_mm2=mm_px_ ** 2)
             if m.mean() < min_share:
                 continue
         mi = m.ravel()
@@ -1604,6 +1691,8 @@ def run_pass(i, plan, extra, first=False, last=False, info=None, tests=()):
     PB.PROBE_COLOR = PROBE_PAINT                                     # a light paint alone (yellow) cannot be probed: use this
     PT.first_layer_color = lambda *a_, **k_: PROBE_PAINT            # (paint.py would pick the pass's own paint)
     PT.JOB_INFO = info                                               # the real paint's name and colour, the run, for the overlay
+    if bool(setting("COLOR_PREVIEW_STROKES", True)):                 # (2026-11-30, user) the live preview: the planned strokes
+        settings.OVERLAY_SHOW = "strokes"
     PT.TEST_STROKES = list(tests)
     PT.TEST_ROOM_MM = float(plan.get("test_room_mm") or 0.0)
     _say("narrate_pass", i, q["show"], q["share"], fill=bool(q.get("fill")), last=last, stage=q.get("stage"))
@@ -1866,13 +1955,44 @@ def wet_now(plan, hw, keep_last=True):
             if not last_:
                 continue
         else:
-            mins = float(setting("COLOR_DRY_MIN_OPAQUE", 40.0)) if is_white(x["paint"]) else float(setting("COLOR_DRY_MIN", 25.0))
+            mins = float(setting("COLOR_DRY_MIN_OPAQUE", 40.0)) if (is_white(x["paint"]) and x["paint"] != "white") else float(setting("COLOR_DRY_MIN", 25.0))
             if float(x.get("share") or 1.0) < float(setting("COLOR_DRY_SMALL_SHARE", 0.0) or 0.0):
                 mins = float(setting("COLOR_DRY_SMALL_MIN", 8.0))
             if now_t - float(t_) > 60.0 * mins and not (last_ and keep_last):
                 continue
         wet |= mask_of(x["picture"], hw)
     return wet
+
+
+def dry_left_min(passes_):
+    """(2026-11-30) Minutes the passes painted since the last photo still need to dry, by when each was painted (painted_at):
+    a glaze COLOR_DRY_MIN, a covering paint COLOR_DRY_MIN_OPAQUE, a pass under COLOR_DRY_SMALL_SHARE COLOR_DRY_SMALL_MIN.
+    None when a pass has no time (older runs) - then the old fixed drying is used."""
+    if not passes_ or any(x.get("painted_at") is None for x in passes_):
+        return None
+    now_t, left = time.time(), 0.0
+    for x in passes_:
+        mins = float(setting("COLOR_DRY_MIN_OPAQUE", 40.0)) if (is_white(x["paint"]) and x["paint"] != "white") else float(setting("COLOR_DRY_MIN", 25.0))
+        if float(x.get("share") or 1.0) < float(setting("COLOR_DRY_SMALL_SHARE", 0.0) or 0.0):
+            mins = float(setting("COLOR_DRY_SMALL_MIN", 8.0))
+        left = max(left, mins - (now_t - float(x["painted_at"])) / 60.0)
+    return left
+
+
+def next_dry_min(plan):
+    """(2026-11-30 night) Minutes until the next pass OTHER than the last one is dry by its age (None: none is still wet)."""
+    now_t, best = time.time(), None
+    for x in plan["passes"][:-1]:
+        t_ = x.get("painted_at")
+        if t_ is None:
+            continue
+        mins = float(setting("COLOR_DRY_MIN_OPAQUE", 40.0)) if (is_white(x["paint"]) and x["paint"] != "white") else float(setting("COLOR_DRY_MIN", 25.0))
+        if float(x.get("share") or 1.0) < float(setting("COLOR_DRY_SMALL_SHARE", 0.0) or 0.0):
+            mins = float(setting("COLOR_DRY_SMALL_MIN", 8.0))
+        left = mins - (now_t - float(t_)) / 60.0
+        if left > 0 and (best is None or left < best):
+            best = left
+    return best
 
 
 def wet_share(plan, state):
@@ -2024,6 +2144,22 @@ def finish_pass(now, target, done, fac, paints, Hp, Wp, plan, eff, lw):
             ln_ = _CTX["lines"]
             miss_ = (ct_t - ct_s) + np.maximum(dL, 0.0)                    # the line's contrast missing (+ too light overall)
             need = ln_ & (ct_t > 1.0) & (along(ln_, miss_, float(setting("COLOR_EDGE_ALONG_MM", 3.0))) > float(setting("COLOR_EDGE_DL", 4.0)))
+            if bool(setting("COLOR_EDGE_REAL_LINES", True)):
+                # (2026-11-30 night) REAL LINES ONLY: darker than BOTH sides (black-hat), not a step between two areas
+                r_v = max(1, int(round(float(setting("COLOR_EDGE_VALLEY_MM", 3.0)) / 2.0 / mm_px)))
+                k_v = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r_v + 1, 2 * r_v + 1))
+                bh_ = cv2.morphologyEx(Lt, cv2.MORPH_BLACKHAT, k_v)
+                valley_ = cv2.dilate((bh_ > float(setting("COLOR_EDGE_VALLEY_DL", 4.0))).astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
+                n0_ = int(need.sum())
+                need &= valley_
+                print(f"   finish: edges on real lines only - {int(need.sum())} of {n0_} spots kept (steps between areas left out)")
+            Lp_ = _PLANES.get("L")
+            if str(setting("COLOR_FINISH_EDGES_WHERE", "all")).lower() == "near" and Lp_ is not None and Lp_.shape == need.shape:
+                # (2026-11-30 night) THE SHARPNESS KEY: the drawing in the near planes (and the figure), far outlines stay open
+                near_ = Lp_.astype(np.float32) / float(max(1, int(Lp_.max()))) >= float(setting("COLOR_FINISH_NEAR_MIN", 0.5))
+                if _PLANES.get("fig") is not None:
+                    near_ |= Lp_ == _PLANES["fig"]
+                need &= near_
             need = clean(need, Hp, Wp, 0.0, min_mm=float(setting("COLOR_EDGE_MIN_MM", 2.0)))
             use = [p for p in paints if not is_white(p) and lum(fac[p][0]) < float(setting("COLOR_EDGE_PAINT_LUM", 0.8))]
         else:
@@ -2044,10 +2180,23 @@ def finish_pass(now, target, done, fac, paints, Hp, Wp, plan, eff, lw):
         mi = need.ravel()
         d0 = wdist(lab_array(flat[mi]), tg[mi], lw)
         best_ = None
-        for p in use:
-            g_ = float((d0 - wdist(lab_array(flat[mi] * fac[p][0] + fac[p][1]), tg[mi], lw)).sum() / len(flat))
-            if best_ is None or g_ > best_[1]:
-                best_ = (p, g_)
+        if use:
+            G_ = np.stack([d0 - wdist(lab_array(flat[mi] * fac[p][0] + fac[p][1]), tg[mi], lw) for p in use], 1)
+            per_ = kind == "edge" and bool(setting("COLOR_EDGE_PER_LINE_PAINT", True))
+            arg_ = G_.argmax(1)
+            for j_, p in enumerate(use):
+                own_ = (arg_ == j_) if per_ else np.ones(len(arg_), bool)
+                g_ = float(G_[own_, j_].sum() / len(flat))
+                if best_ is None or g_ > best_[1]:
+                    best_ = (p, g_, own_)
+            if best_ is not None and per_:
+                # (2026-11-30 night) EACH LINE IN ITS OWN COLOUR: only the lines this paint is best for
+                m_ = np.zeros(need.size, bool); m_[np.flatnonzero(mi)[best_[2]]] = True
+                need = clean(m_.reshape(need.shape), Hp, Wp, 0.0, min_mm=float(setting("COLOR_EDGE_MIN_MM", 2.0)))
+                if need.mean() < min_share:
+                    print(f"   finish: the edge lines are split between paints, none has enough of them")
+                    continue
+            best_ = (best_[0], best_[1]) if best_ is not None else None
         c = {"paint": best_[0], "mask": need, "gain": best_[1], "expect": best_[1], "share": float(need.mean())} if best_ else None
         if c is None:
             print(f"   finish: the {kind} spots ({100 * need.mean():.1f}% of the picture) - no paint helps them enough")
@@ -2105,6 +2254,7 @@ def paint(start, extra, dry_min):
     import color_planes as CPL                                     # DEPTH PLANES (made by make; none = as before)
     fig_p = set_planes(CPL.load((Hw, Ww), plan["image"]), Hp, Wp, (focus, nf))
     set_shapes(plan["image"], (Hw, Ww), make_new=True)             # parts and shapes (made by make; made now if missing)
+    target = plane_key(target, _PLANES.get("L"))                    # (2026-11-30 night) the colour depth key (0 = off)
     if fig_p is not None:                                          # the whole figure counts, not only the face
         focus = np.maximum(focus, float(setting("COLOR_PLANE_FOCUS", 0.5)) * (_PLANES["L"] == fig_p))
         try:                                                       # the narrator says where a pass's paint goes
@@ -2153,10 +2303,13 @@ def paint(start, extra, dry_min):
                 for k_, x in enumerate(reversed(plan["passes"][-3:])):
                     mk = mask_of(x["picture"], (Hw, Ww))
                     ag[mk & (ag == 99)] = k_
-                cand = choose(predicted, target, done_of(plan["passes"]), fac, paints, Hp, Wp,
+                nw_stop = float(setting("COLOR_NO_WAIT_STOP_GAIN", 0.10))   # (2026-11-30 night) use the drying for work
+                cand = choose(predicted, target, done_of(plan["passes"]), fac, paints, Hp, Wp, stop_gain=nw_stop,
                               smooth=per_stage("COLOR_MASK_SMOOTH_MM", 4.0, n_r + 1), prefer=per_stage("COLOR_PREFER", "glaze", n_r + 1),
                               eff=efficiency(plan["passes"]), lw=float(per_stage("COLOR_LIGHTNESS_WEIGHT", 1.0, n_r + 1)), age=ag,
                               focus=focus, fw=float(per_stage("COLOR_FOCUS_WEIGHT", 0.0, n_r + 1)))
+                if cand is None:
+                    print(f"   nothing on the sheet promises {nw_stop:.2f} or more (COLOR_NO_WAIT_STOP_GAIN): drying, then the photo")
                 if cand is not None:
                     # PAINT ELSEWHERE WHILE IT DRIES (2026-11-22, user: "more than half of the sheet is still empty"): the
                     # wet area = every pass since the last photo, grown by COLOR_NO_WAIT_GAP_MM so wet never meets wet
@@ -2170,15 +2323,23 @@ def paint(start, extra, dry_min):
                     if not (cand["mask"] & wet).any():
                         nowait_c = cand
                     else:                                    # the best pass that stays on dry or bare paper
-                        dry = choose(predicted, target, done_of(plan["passes"]), fac, paints, Hp, Wp,
+                        dry = choose(predicted, target, done_of(plan["passes"]), fac, paints, Hp, Wp, stop_gain=nw_stop,
                                      smooth=per_stage("COLOR_MASK_SMOOTH_MM", 4.0, n_r + 1),
                                      prefer=per_stage("COLOR_PREFER", "glaze", n_r + 1), eff=efficiency(plan["passes"]),
                                      lw=float(per_stage("COLOR_LIGHTNESS_WEIGHT", 1.0, n_r + 1)), age=ag, focus=focus,
                                      fw=float(per_stage("COLOR_FOCUS_WEIGHT", 0.0, n_r + 1)), forbid=wet)
-                        if dry is not None and dry["gain"] >= float(setting("COLOR_NO_WAIT_SHARE", 0.3)) * cand["gain"]:
+                        print(f"   the best pass ({label_of(cand['paint'])}, {cand['gain']:.2f}) touches wet paint; on the dry parts: "
+                              + (f"{label_of(dry['paint'])} {dry['gain']:.2f} on {100 * dry['share']:.0f}%" if dry is not None else "nothing")
+                              + f" (taken when >= {float(setting('COLOR_NO_WAIT_MIN_GAIN', 0.05)):.2f} or "
+                              f"{100 * float(setting('COLOR_NO_WAIT_SHARE', 0.3)):.0f}% of the best)")
+                        if dry is not None and (dry["gain"] >= float(setting("COLOR_NO_WAIT_SHARE", 0.3)) * cand["gain"]
+                                                or dry["gain"] >= float(setting("COLOR_NO_WAIT_MIN_GAIN", 0.05))):   # (2026-11-30)
                             nowait_c = dry
                             print(f"   while pass {i - 1} dries: {label_of(dry['paint'])} on the dry and bare parts "
                                   f"({100 * dry['share']:.0f}% of the picture, {dry['gain']:.2f} vs {cand['gain']:.2f} for the best pass)")
+        if nowait_c is None and i > start and i >= 2 and ADAPTIVE and plan["passes"] and not state.get("finishing"):
+            print(f"   (no pass without waiting: chain {chain}, wet by age "
+                  f"{100 * float(wet_now(plan, work_shape(plan)[0]).mean()):.0f}%)")
         if nowait_c is not None:
             chain += 1
             now = predicted
@@ -2190,7 +2351,7 @@ def paint(start, extra, dry_min):
             if ADAPTIVE and os.path.isfile(BLANK) and os.path.isfile(PAPER):
                 dmin_ = dry_min                                # GOUACHE DRIES LONGER (2026-11-23): a covering paint since
                 since_ = plan["passes"][int(state.get("learned_upto", 0)):]   # the last photo: COLOR_DRY_MIN_OPAQUE
-                if any(is_white(x["paint"]) for x in since_):
+                if any(is_white(x["paint"]) and x["paint"] != "white" for x in since_):   # (2026-11-30: transparent white = a glaze)
                     dmin_ = max(dry_min, float(setting("COLOR_DRY_MIN_OPAQUE", 40.0)))
                     if dmin_ > dry_min:
                         print(f"   a covering paint was painted: {dmin_:g} min of drying (COLOR_DRY_MIN_OPAQUE)")
@@ -2209,10 +2370,36 @@ def paint(start, extra, dry_min):
                             print(f"   only {100 * float(wet_.mean()):.1f}% of the picture is wet: {small_:g} min of drying "
                                   f"(COLOR_DRY_SMALL_MIN), then the camera checks")
                             dmin_ = small_
+                rem_ = dry_left_min(since_)                        # (2026-11-30) THE AGE MAP: only what is still missing
+                if rem_ is not None and rem_ < dmin_:
+                    print(f"   by the age of the passes since the last photo only {rem_:.0f} min of drying are left "
+                          f"(not {dmin_:g}); then the camera checks")
+                    dmin_ = max(1.0, rem_)
+                if since_ and all(x.get("kind") in ("edge", "light") for x in since_):
+                    fmin_ = float(setting("COLOR_FINISH_DRY_MIN", 3.0))
+                    if fmin_ < dmin_:
+                        print(f"   thin finishing lines since the last photo: {fmin_:g} min of drying (COLOR_FINISH_DRY_MIN), "
+                              f"then the camera checks")
+                        dmin_ = fmin_
+                t_next = next_dry_min(plan) if (i > start and bool(setting("COLOR_NO_WAIT", True)) and not state.get("finishing")
+                                                and not state.get("signed")) else None
+                if t_next is not None and t_next + 0.5 < dmin_ - 2.0:
+                    # (2026-11-30 night, user: "waiting forever while there is plenty to do") NOT LOCKED INTO THE WHOLE DRYING:
+                    # another part of the sheet is dry in t_next min - wait only that long, then look for work on the dry parts again
+                    print(f"   in {t_next:.0f} min another part of the sheet is dry: waiting only that long, then looking again "
+                          f"for a pass on the dry parts (Enter = the photo now)")
+                    if not CC.wait_dry(t_next + 0.5, f"pass {i} (until the next part is dry)"):
+                        continue
                 photo = dry_and_look(i, plan, dmin_) if i > start else look_at_sheet(i)
                 print(f"\ncolor_paint: looking at the dry sheet before pass {i}")
                 now = sheet_now(photo, plan)
                 de_now = float(np.median(np.linalg.norm(lab_array(now) - target, axis=2)))
+                if bool(setting("COLOR_KEEPER", True)):
+                    try:                                                  # (2026-11-30 night) the keeper of relations: report only
+                        import keeper
+                        keeper.report(plan["image"], target, lab_array(now), os.path.join(DIR, "cp_keeper.txt"))
+                    except Exception as e:
+                        print(f"   (the keeper of relations: {e})")
                 q0 = plan["passes"][i - 2]
                 first_ = int(state.get("learned_upto", 0)) + 1
                 run_ = plan["passes"][first_ - 1:i - 1]
@@ -2466,7 +2653,18 @@ def paint(start, extra, dry_min):
             if fin_c is not None:
                 c, last = fin_c, False
             elif c is None and not state.get("signed") and i > 1:         # the end, but the signature is not painted yet:
-                c = choose(now, target, done, fac, paints, Hp, Wp, stop_gain=-1e9, smooth=1.0, eff=eff, small=True, lw=lw)
+                strong_ = setting("SIGN_STRONG_PAINTS", None)
+                if not strong_:                                           # (2026-11-30 night, user's RULE) the signature in a
+                    strong_ = sorted([p for p in paints if p.endswith("_o") and not p.startswith("white")   # strong, covering
+                                      and lum(fac[p][1] + 0.5 * fac[p][0]) < float(setting("COLOR_SIGN_MAX_LUM", 0.40))],   # paint: how dark
+                                     key=lambda p: lum(fac[p][1] + 0.5 * fac[p][0]))   # it leaves a mid-light sheet
+                strong_ = [p for p in strong_ if p in paints]
+                c = choose(now, target, done, fac, strong_, Hp, Wp, stop_gain=-1e9, smooth=1.0, eff=eff, small=True, lw=lw) if strong_ else None
+                if c is not None:
+                    print(f"   THE SIGNATURE in a strong, covering paint: {label_of(c['paint'])} (of {', '.join(label_of(p) for p in strong_)})")
+                else:
+                    print("   NOTE: no strong covering paint helps anywhere - the signature goes with the best small pass (the old way)")
+                    c = choose(now, target, done, fac, paints, Hp, Wp, stop_gain=-1e9, smooth=1.0, eff=eff, small=True, lw=lw)
                 try:                                                      # (2026-11-29) the relations once more before signing
                     print("\n   BEFORE THE SIGNATURE - the sheet against the picture once more:")
                     pr_, _ = diagnose(now, target, os.path.join(DIR, "cp_diagnosis_final.txt"))
@@ -2544,8 +2742,20 @@ def main(argv=None):
     p = sub.add_parser("paint", help="paint the picture of the last make (or go on from pass N, after a stop)")
     p.add_argument("start", nargs="?", type=int, default=1)
     p.add_argument("--dry", type=float, default=DRY_MIN, help=f"minutes of drying between passes (default {DRY_MIN:g})")
+    for sp_ in (m, p):
+        sp_.add_argument("--nacin", "--way", default=None,
+                         help='the brushographer\'s words for this run, sl/en/de/fr: "okrepi plane, risba spredaj" (python slovar.py lists them); '
+                              'without it: ko/nacin.txt if there is one')
     a, extra = ap.parse_known_args(argv)
     os.chdir(HERE)
+    words = a.nacin
+    nf_ = os.path.join(DIR, "nacin.txt")
+    if words is None and os.path.isfile(nf_):
+        words = open(nf_, encoding="utf-8").read()
+        print(f"color_paint: the words from ko/nacin.txt")
+    if words:
+        import slovar
+        slovar.apply(words, S)
     if a.cmd == "make":
         make(a.image, a.paints, dark=a.dark)
         if not a.plan_only:                                           # one step: the forecast, then the painting straight away

@@ -1,0 +1,314 @@
+<!doctype html>
+<html lang="sl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Slovar čopičografa</title>
+<style>
+:root{--bg:#f6f4ef;--panel:#fffdf8;--ink:#1d1b18;--ink2:#5d5850;--line:#ddd6c9;--acc:#2f5d50;--acc2:#e7efe9;--warn:#8a3b12;--warnbg:#fbeee6;--chip:#efe9dd;}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#171614;--panel:#201e1b;--ink:#ece7de;--ink2:#a59f94;--line:#3a3631;--acc:#8fc2ad;--acc2:#253530;--warn:#f0a070;--warnbg:#3a2418;--chip:#2c2925;}}
+:root[data-theme="dark"]{--bg:#171614;--panel:#201e1b;--ink:#ece7de;--ink2:#a59f94;--line:#3a3631;--acc:#8fc2ad;--acc2:#253530;--warn:#f0a070;--warnbg:#3a2418;--chip:#2c2925;}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Georgia,"Times New Roman",serif}
+header{display:flex;flex-wrap:wrap;gap:12px;align-items:baseline;justify-content:space-between;padding:20px 24px 12px;border-bottom:1px solid var(--line)}
+h1{font-size:26px;margin:0;font-weight:normal;letter-spacing:.3px}
+h2{font-size:15px;text-transform:uppercase;letter-spacing:1.5px;color:var(--ink2);font-weight:normal;margin:0 0 10px}
+.mono,code,textarea,input{font-family:Consolas,"Courier New",monospace}
+.langs button{border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:5px 11px;margin-left:4px;border-radius:4px;cursor:pointer;font:13px Consolas,monospace}
+.langs button.on{background:var(--acc);color:var(--panel);border-color:var(--acc)}
+main{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:20px;padding:20px 24px}
+@media (max-width:900px){main{grid-template-columns:1fr;padding:16px}}
+section{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:16px 18px;margin-bottom:20px}
+textarea{width:100%;min-height:96px;font-size:16px;padding:10px;border:1px solid var(--line);border-radius:4px;background:var(--bg);color:var(--ink);resize:vertical}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 0}
+.chip{background:var(--acc2);border:1px solid var(--acc);color:var(--ink);border-radius:14px;padding:2px 10px;font-size:14px}
+.chip.bad{background:var(--warnbg);border-color:var(--warn);color:var(--warn)}
+.chip.later{border-style:dashed}
+table{border-collapse:collapse;width:100%;font-size:14px}
+td,th{border-bottom:1px solid var(--line);padding:5px 6px;text-align:left;vertical-align:top}
+th{color:var(--ink2);font-weight:normal}
+.cmd{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.pv canvas{width:100%;border:1px solid var(--line);border-radius:3px;display:block}
+select{border:1px solid var(--line);border-radius:4px;padding:6px 8px;background:var(--bg);color:var(--ink);font-size:14px}
+label{font-size:14px;margin-right:12px;cursor:pointer}
+.cmd code{white-space:pre-wrap;flex:1;min-width:240px;background:var(--bg);border:1px solid var(--line);padding:8px 10px;border-radius:4px;font-size:14px;word-break:break-all}
+.btn{border:1px solid var(--acc);background:var(--acc);color:var(--panel);padding:7px 12px;border-radius:4px;cursor:pointer;font:14px Georgia,serif}
+.btn.ghost{background:transparent;color:var(--acc)}
+input[type=search],input[type=number]{border:1px solid var(--line);border-radius:4px;padding:7px 9px;background:var(--bg);color:var(--ink);font-size:14px}
+input[type=search]{width:100%}
+input[type=number]{width:80px}
+.dict{max-height:70vh;overflow:auto;margin-top:10px}
+.entry{border-bottom:1px solid var(--line);padding:9px 2px;cursor:pointer}
+.entry:hover{background:var(--acc2)}
+.entry b{font-weight:normal;font-size:17px}
+.entry .other{color:var(--ink2);font-size:13px}
+.entry .what{font-size:14px;margin-top:2px}
+.tag{font:11px Consolas,monospace;border:1px dashed var(--ink2);color:var(--ink2);border-radius:3px;padding:0 4px;margin-left:6px}
+.pv{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px}
+.pv figure{margin:0}
+.pv img{width:100%;border:1px solid var(--line);border-radius:3px;display:block}
+.pv figcaption{font-size:13px;color:var(--ink2);margin-top:3px}
+.bar{display:grid;grid-template-columns:150px 1fr 1fr;gap:8px;align-items:center;font-size:13px;margin:3px 0}
+.bar .sw{display:inline-block;width:12px;height:12px;border-radius:2px;border:1px solid var(--line);vertical-align:-1px;margin-right:6px}
+.track{background:var(--bg);border:1px solid var(--line);height:14px;border-radius:2px;position:relative}
+.fill{position:absolute;left:0;top:0;bottom:0;border-radius:1px}
+.muted{color:var(--ink2);font-size:13px}
+.note{font-size:13px;color:var(--ink2);margin-top:8px}
+</style>
+</head>
+<body>
+<header>
+  <div><h1 id="t_title"></h1><div class="muted" id="t_sub"></div></div>
+  <div class="langs" id="langs"></div>
+</header>
+<main>
+  <div>
+    <section>
+      <h2 id="t_prompt"></h2>
+      <textarea id="prompt" spellcheck="false"></textarea>
+      <div class="chips" id="chips"></div>
+    </section>
+    <section>
+      <h2 id="t_img"></h2>
+      <div class="cmd"><input type="file" id="file" accept="image/*"><span class="muted" id="imgname"></span></div>
+      <div class="pv" style="margin-top:10px"><figure><canvas id="cv0"></canvas><figcaption id="t_orig"></figcaption></figure>
+        <figure><canvas id="cv1"></canvas><figcaption id="t_approx"></figcaption></figure></div>
+      <div class="note" id="approxnote"></div>
+    </section>
+    <section>
+      <h2 id="t_sets"></h2>
+      <table id="sets"></table>
+      <div class="note" id="conf"></div>
+    </section>
+    <section>
+      <h2 id="t_cmd"></h2>
+      <div class="cmd"><label><input type="radio" name="mode" value="new" id="m_new"> <span id="t_new"></span></label>
+        <label><input type="radio" name="mode" value="cont" id="m_cont" checked> <span id="t_cont"></span></label>
+        <span class="muted" id="t_pass"></span><input type="number" id="pass" min="1"></div>
+      <div class="cmd" style="margin-top:8px"><label><input type="checkbox" id="st_on"> <span id="t_st"></span></label><select id="wf"></select></div>
+      <div class="cmd" style="margin-top:8px"><code id="cmd"></code><button class="btn" id="copy"></button><button class="btn ghost" id="dl"></button></div>
+      <div class="note" id="t_cmdnote"></div>
+    </section>
+    <section>
+      <h2 id="t_pv"></h2>
+      <div class="pv" id="pv"></div>
+      <div class="note" id="pvnote"></div>
+    </section>
+    <section>
+      <h2 id="t_paints"></h2>
+      <div class="muted" id="t_paintsnote" style="margin-bottom:8px"></div>
+      <div id="paints"></div>
+    </section>
+  </div>
+  <div>
+    <section>
+      <h2 id="t_dict"></h2>
+      <input type="search" id="q">
+      <div class="dict" id="dict"></div>
+    </section>
+  </div>
+</main>
+<script>
+const DATA = /*DATA*/null;
+const LANGS = ["sl","en","de","fr"];
+const T = {
+ title:{sl:"Slovar čopičografa",en:"The brushographer's words",de:"Wörter des Pinselgraphen",fr:"Les mots du pinceaugraphe"},
+ sub:{sl:"izrazi → nastavitve za en tek stroja",en:"words → settings for one run of the machine",de:"Wörter → Einstellungen für einen Lauf",fr:"mots → réglages pour une séance de la machine"},
+ prompt:{sl:"Navodilo",en:"Prompt",de:"Anweisung",fr:"Consigne"},
+ ph:{sl:"npr. okrepi plane, risba spredaj, široko",en:"e.g. strengthen the planes, drawing in front, broad",de:"z. B. Ebenen verstärken, Zeichnung vorne, breit",fr:"p. ex. renforcer les plans, dessin au premier plan, large"},
+ sets:{sl:"Kaj se spremeni",en:"What changes",de:"Was sich ändert",fr:"Ce qui change"},
+ word:{sl:"izraz",en:"word",de:"Wort",fr:"mot"}, setting:{sl:"nastavitev",en:"setting",de:"Einstellung",fr:"réglage"},
+ none:{sl:"Nič še ni razumljeno — napiši izraz ali klikni v slovarju.",en:"Nothing understood yet — write a word or click one in the dictionary.",de:"Noch nichts verstanden — Wort schreiben oder im Wörterbuch klicken.",fr:"Rien de compris pour l'instant — écrivez un mot ou cliquez dans le dictionnaire."},
+ conf:{sl:"Isto nastavitev določa več izrazov — velja zadnji:",en:"Several words set the same setting — the last one wins:",de:"Mehrere Wörter setzen dieselbe Einstellung — das letzte gilt:",fr:"Plusieurs mots règlent la même chose — le dernier l'emporte :"},
+ unknown:{sl:"ni v slovarju",en:"not in the dictionary",de:"nicht im Wörterbuch",fr:"pas dans le dictionnaire"},
+ later:{sl:"še ni v stroju",en:"not in the machine yet",de:"noch nicht in der Maschine",fr:"pas encore dans la machine"},
+ cmd:{sl:"Ukaz za brušograf",en:"Command for the brushograph",de:"Befehl für den Pinselgraphen",fr:"Commande pour le pinceaugraphe"},
+ pass:{sl:"od nanosa",en:"from pass",de:"ab Auftrag",fr:"à partir de la passe"},
+ copy:{sl:"Kopiraj",en:"Copy",de:"Kopieren",fr:"Copier"}, copied:{sl:"Kopirano",en:"Copied",de:"Kopiert",fr:"Copié"},
+ dl:{sl:"nacin.txt",en:"nacin.txt",de:"nacin.txt",fr:"nacin.txt"},
+ cmdnote:{sl:"Ukaz zaženi v terminalu v C:\\py\\autobrush1. Datoteka nacin.txt v mapi ko velja za vsak zagon, dokler je ne spremeniš.",en:"Run it in a terminal in C:\\py\\autobrush1. A nacin.txt in the ko folder holds for every run until you change it.",de:"Im Terminal in C:\\py\\autobrush1 ausführen. Eine nacin.txt im Ordner ko gilt für jeden Lauf, bis sie geändert wird.",fr:"À lancer dans un terminal dans C:\\py\\autobrush1. Un nacin.txt dans le dossier ko vaut pour chaque séance jusqu'à modification."},
+ img:{sl:"Slika",en:"Picture",de:"Bild",fr:"Image"},
+ orig:{sl:"predloga",en:"template",de:"Vorlage",fr:"modèle"},
+ approx:{sl:"približek učinka izrazov (za oko, ne napoved stroja)",en:"an approximation of the words (for the eye, not the machine's forecast)",de:"eine Annäherung der Wörter (fürs Auge, keine Prognose der Maschine)",fr:"une approximation des mots (pour l’œil, pas la prévision de la machine)"},
+ newsheet:{sl:"nov list (make)",en:"new sheet (make)",de:"neues Blatt (make)",fr:"nouvelle feuille (make)"},
+ cont:{sl:"nadaljuj list (paint)",en:"continue the sheet (paint)",de:"Blatt fortsetzen (paint)",fr:"continuer la feuille (paint)"},
+ st:{sl:"najprej prenos sloga (ComfyUI):",en:"style transfer first (ComfyUI):",de:"zuerst Stilübertragung (ComfyUI):",fr:"d’abord le transfert de style (ComfyUI) :"},
+ saveto:{sl:"sliko shrani v C:\\py\\autobrush1\\ko (brskalnik je ne more shraniti sam)",en:"save the picture into C:\\py\\autobrush1\\ko (the browser cannot save it there itself)",de:"das Bild in C:\\py\\autobrush1\\ko speichern (der Browser kann es nicht selbst)",fr:"enregistrez l’image dans C:\\py\\autobrush1\\ko (le navigateur ne peut pas le faire)"},
+ eff:{sl:"v približku: ",en:"in the approximation: ",de:"in der Annäherung: ",fr:"dans l’approximation : "},
+ effnone:{sl:"izbrani izrazi nimajo vidnega približka (npr. sušenje, risba) - stroj jih še vedno upošteva",en:"the chosen words have no visible approximation (e.g. drying, drawing) - the machine still uses them",de:"die gewählten Wörter haben keine sichtbare Annäherung (z. B. Trocknen, Zeichnung) - die Maschine nutzt sie trotzdem",fr:"les mots choisis n’ont pas d’approximation visible (séchage, dessin) - la machine les utilise quand même"},
+ pv:{sl:"Predogled",en:"Preview",de:"Vorschau",fr:"Aperçu"},
+ pvnone:{sl:"Za izbrane izraze še ni slike učinka.",en:"No picture of the effect for these words yet.",de:"Für diese Wörter noch kein Bild der Wirkung.",fr:"Pas encore d'image de l'effet pour ces mots."},
+ base:{sl:"cilj kot v predlogi",en:"the target as in the picture",de:"das Ziel wie im Bild",fr:"la cible comme dans l'image"},
+ paints:{sl:"Barve te slike",en:"The paints of this picture",de:"Die Farben dieses Bildes",fr:"Les couleurs de ce tableau"},
+ paintsnote:{sl:"levo: napoved (delež slike × nanosi), desno: kar je na tem listu že naslikano",en:"left: the forecast (share of the picture × coats), right: what this sheet has had so far",de:"links: die Prognose (Bildanteil × Schichten), rechts: was dieses Blatt bisher bekam",fr:"à gauche : la prévision (part de l'image × couches), à droite : ce que la feuille a déjà reçu"},
+ passes:{sl:"nanosov",en:"passes",de:"Aufträge",fr:"passes"},
+ dict:{sl:"Slovar",en:"Dictionary",de:"Wörterbuch",fr:"Dictionnaire"},
+ search:{sl:"išči …",en:"search …",de:"suchen …",fr:"chercher …"},
+ click:{sl:"klik doda izraz v navodilo",en:"a click adds the word to the prompt",de:"ein Klick fügt das Wort hinzu",fr:"un clic ajoute le mot"},
+};
+let lang = "sl";
+try { lang = localStorage.getItem("slovar_lang") || "sl"; } catch(e) {}
+const norm = s => String(s).normalize("NFKD").replace(/[\u0300-\u036f]/g,"").replace(/[^\x00-\x7f]/g,"").toLowerCase().replace(/’/g,"'").replace(/;/g," ").split(/\s+/).filter(Boolean).join(" ");
+const split = t => String(t).replace(/;/g,",").split(/\n/).flatMap(l => l.split(",")).map(x=>x.trim()).filter(x=>x && !x.startsWith("#"));
+function find(frag){
+  const f = norm(frag); let best=null, bl=0;
+  for (const e of DATA.entries) for (const L of LANGS) for (const p of (e.ph[L]||[])) {
+    const q = norm(p);
+    if ((f===q || (q.includes(" ") && f.includes(q))) && q.length>bl) { best=e; bl=q.length; }
+  }
+  return best;
+}
+const desc = e => (lang==="sl" ? e.sl : e.en);
+const fmt = v => Array.isArray(v) ? "("+v.join(", ")+")" : (typeof v==="string" ? '"'+v+'"' : String(v));
+function render(){
+  const txt = document.getElementById("prompt").value;
+  const ok=[], bad=[], sets={}, who={}, conflicts=[];
+  for (const frag of split(txt)) {
+    const e = find(frag);
+    if (!e) { bad.push(frag); continue; }
+    ok.push([frag,e]);
+    for (const [k,v] of Object.entries(e.set)) { if (k in sets && who[k]!==e.key) conflicts.push(k); sets[k]=v; who[k]=e.key; }
+  }
+  const ch = document.getElementById("chips"); ch.innerHTML="";
+  for (const [f,e] of ok) { const s=document.createElement("span"); s.className="chip"+(e.live?"":" later"); s.textContent=f+" → "+e.ph[lang][0]+(e.live?"":" ("+T.later[lang]+")"); ch.appendChild(s); }
+  for (const b of bad) { const s=document.createElement("span"); s.className="chip bad"; s.textContent=b+" — "+T.unknown[lang]; ch.appendChild(s); }
+  const tb = document.getElementById("sets");
+  if (!ok.length) tb.innerHTML = "<tr><td class='muted'>"+T.none[lang]+"</td></tr>";
+  else tb.innerHTML = "<tr><th>"+T.word[lang]+"</th><th></th><th>"+T.setting[lang]+"</th></tr>" + ok.map(([f,e]) =>
+     "<tr><td>"+esc(e.ph[lang][0])+(e.live?"":"<span class='tag'>"+T.later[lang]+"</span>")+"</td><td>"+esc(desc(e))+"</td><td class='mono'>"+
+     Object.entries(e.set).map(([k,v])=>esc(k)+" = "+esc(fmt(v))).join("<br>")+"</td></tr>").join("");
+  document.getElementById("conf").textContent = conflicts.length ? T.conf[lang]+" "+[...new Set(conflicts)].join(", ") : "";
+  const words = ok.map(([f,e]) => e.ph[lang][0]).join(", ");
+  const n = document.getElementById("pass").value || DATA.info.next;
+  const nac = words ? ' --nacin "' + words + '"' : "";
+  const mode = document.getElementById("m_new").checked ? "new" : "cont";
+  const lines = [], BS = String.fromCharCode(92);
+  if (mode === "new") {
+    let src = "ko" + BS + imgName;
+    const wf = document.getElementById("wf").value;
+    if (document.getElementById("st_on").checked && wf) {
+      const out = "ko" + BS + imgName.replace(/\.[^.]+$/, "") + "_" + wf.replace(/\.json$/, "").replace(/\s+/g, "_") + ".png";
+      lines.push('python comfy_client.py run "ko' + BS + 'comfy' + BS + 'workflows' + BS + wf + '" ' + src + " " + out);
+      src = out;
+    }
+    lines.push("python color_paint.py make " + src + nac);
+  } else lines.push("python color_paint.py paint " + n + nac);
+  document.getElementById("cmd").textContent = lines.join("\n");
+  document.getElementById("imgname").textContent = imgName + (userImg ? "  - " + T.saveto[lang] : "");
+  const eff = approx(sets);
+  document.getElementById("approxnote").textContent = eff.length ? T.eff[lang] + eff.join(", ") : (ok.length ? T.effnone[lang] : "");
+  // preview
+  const pv = document.getElementById("pv"); pv.innerHTML=""; let any=false;
+  const keys = ok.map(([f,e])=>e.key);
+  if (keys.some(k=>k.startsWith("planes")) && DATA.pv._base) { pv.appendChild(fig(DATA.pv._base, T.base[lang])); }
+  for (const [f,e] of ok) if (DATA.pv[e.key]) { pv.appendChild(fig(DATA.pv[e.key], e.ph[lang][0])); any=true; }
+  document.getElementById("pvnote").textContent = any ? "" : T.pvnone[lang];
+  try { localStorage.setItem("slovar_prompt", txt); } catch(e) {}
+}
+let IMG = new Image(), imgName = DATA.info.picture || "", userImg = false;
+IMG.onload = () => render();
+function approx(sets){
+  if (!IMG.naturalWidth) return [];
+  const c0 = document.getElementById("cv0"), c1 = document.getElementById("cv1");
+  const s = Math.min(1, 420 / Math.max(IMG.naturalWidth, IMG.naturalHeight));
+  const w = Math.round(IMG.naturalWidth * s), h = Math.round(IMG.naturalHeight * s);
+  for (const c of [c0, c1]) { c.width = w; c.height = h; }
+  c0.getContext("2d").drawImage(IMG, 0, 0, w, h);
+  const x = c1.getContext("2d"), eff = [];
+  const style = JSON.stringify(sets.COLOR_INFILL_STYLE || "");
+  if (style.includes("voronoi")) {                      // impressionist patches: a mosaic
+    const t = document.createElement("canvas"), k = 7; t.width = Math.ceil(w / k); t.height = Math.ceil(h / k);
+    t.getContext("2d").drawImage(IMG, 0, 0, t.width, t.height);
+    x.imageSmoothingEnabled = false; x.drawImage(t, 0, 0, w, h); x.imageSmoothingEnabled = true; eff.push("lise / patches");
+  } else {
+    const sm = sets.COLOR_MASK_SMOOTH_MM; const blur = Array.isArray(sm) && sm[0] >= 5 ? 2.5 : 0;
+    x.filter = blur ? "blur(" + blur + "px)" : "none"; x.drawImage(IMG, 0, 0, w, h); x.filter = "none";
+    if (blur) eff.push("mehko / soft");
+  }
+  const boost = sets.COLOR_CHROMA_BOOST || 1, dark = sets.COLOR_DARK_TARGET, mod = (sets.COLOR_MODULATION ?? 5) - 5;
+  const gamma = dark ? 1 + (45 - dark) / 50 : 1;
+  if (boost !== 1) eff.push("barve / colours ×" + boost);
+  if (gamma !== 1) eff.push(gamma > 1 ? "globlje teme / deeper darks" : "svetleje / lighter");
+  if (mod) eff.push("toplo-hladno / warm-cool");
+  if (boost !== 1 || gamma !== 1 || mod) {
+    const d = x.getImageData(0, 0, w, h), a = d.data;
+    for (let i = 0; i < a.length; i += 4) {
+      let r = a[i] / 255, g = a[i + 1] / 255, b = a[i + 2] / 255;
+      const Y = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      r = Y + (r - Y) * boost; g = Y + (g - Y) * boost; b = Y + (b - Y) * boost;
+      const f = Math.pow(Math.max(Y, 1e-4), gamma) / Math.max(Y, 1e-4);
+      r *= f; g *= f; b *= f;
+      const k = (Y - 0.5) * 2 * mod * 0.008; r += k; b -= k;
+      a[i] = Math.max(0, Math.min(255, r * 255)); a[i + 1] = Math.max(0, Math.min(255, g * 255)); a[i + 2] = Math.max(0, Math.min(255, b * 255));
+    }
+    x.putImageData(d, 0, 0);
+  }
+  return eff;
+}
+function fig(src, cap){ const f=document.createElement("figure"); f.innerHTML="<img alt=''><figcaption></figcaption>"; f.querySelector("img").src=src; f.querySelector("figcaption").textContent=cap; return f; }
+function esc(s){ return String(s).replace(/[&<>"]/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
+function dict(){
+  const q = norm(document.getElementById("q").value);
+  const d = document.getElementById("dict"); d.innerHTML = "<div class='muted' style='margin-bottom:6px'>"+T.click[lang]+"</div>";
+  for (const e of DATA.entries) {
+    const all = LANGS.flatMap(L=>e.ph[L]).join(" ")+" "+e.sl+" "+e.en;
+    if (q && !norm(all).includes(q)) continue;
+    const div = document.createElement("div"); div.className="entry";
+    const others = LANGS.filter(L=>L!==lang).map(L=>L.toUpperCase()+": "+e.ph[L].join(" · ")).join("   ");
+    div.innerHTML = "<b></b>"+(e.live?"":"<span class='tag'>"+T.later[lang]+"</span>")+"<div class='what'></div><div class='other'></div>";
+    div.querySelector("b").textContent = e.ph[lang].join(" · ");
+    div.querySelector(".what").textContent = desc(e);
+    div.querySelector(".other").textContent = others;
+    div.onclick = () => { const p=document.getElementById("prompt"); p.value = (p.value.trim() ? p.value.trim().replace(/,$/,"")+", " : "") + e.ph[lang][0]; render(); };
+    d.appendChild(div);
+  }
+}
+function paints(){
+  const box = document.getElementById("paints"); box.innerHTML="";
+  const P = DATA.info.paints; if (!P.length) { box.textContent="—"; return; }
+  const mf = Math.max(...P.map(p=>p.f_share), 0.01), md = Math.max(...P.map(p=>p.d_share), 0.01);
+  for (const p of [...P].sort((a,b)=>(b.f_share+b.d_share)-(a.f_share+a.d_share))) {
+    const r = document.createElement("div"); r.className="bar";
+    r.innerHTML = "<div><span class='sw'></span><span class='nm'></span></div><div class='track'><div class='fill f1'></div></div><div class='track'><div class='fill f2'></div></div>";
+    r.querySelector(".sw").style.background=p.rgb; r.querySelector(".nm").textContent=p.name;
+    const f1=r.querySelector(".f1"), f2=r.querySelector(".f2");
+    f1.style.width=(100*p.f_share/mf)+"%"; f1.style.background=p.rgb; f1.title=p.f_coats+" × , "+Math.round(100*p.f_share)+" %";
+    f2.style.width=(100*p.d_share/md)+"%"; f2.style.background=p.rgb; f2.title=p.d_passes+" "+T.passes[lang]+", "+Math.round(100*p.d_share)+" %";
+    box.appendChild(r);
+  }
+}
+function setLang(L){
+  lang=L; try{localStorage.setItem("slovar_lang",L);}catch(e){}
+  document.documentElement.lang=L;
+  for (const k of ["title","sub","prompt","sets","cmd","pv","paints","dict"]) document.getElementById("t_"+k).textContent=T[k][L];
+  document.getElementById("t_pass").textContent=T.pass[L];
+  for (const [id, k] of [["t_img","img"],["t_orig","orig"],["t_approx","approx"],["t_new","newsheet"],["t_cont","cont"],["t_st","st"]]) document.getElementById(id).textContent = T[k][L]; document.getElementById("t_cmdnote").textContent=T.cmdnote[L];
+  document.getElementById("t_paintsnote").textContent=T.paintsnote[L]+(DATA.info.picture?"  ("+DATA.info.picture+")":"");
+  document.getElementById("copy").textContent=T.copy[L]; document.getElementById("dl").textContent=T.dl[L];
+  document.getElementById("prompt").placeholder=T.ph[L]; document.getElementById("q").placeholder=T.search[L];
+  document.querySelectorAll("#langs button").forEach(b=>b.classList.toggle("on", b.dataset.l===L));
+  dict(); render(); paints();
+}
+const lb = document.getElementById("langs");
+for (const L of LANGS) { const b=document.createElement("button"); b.textContent=L.toUpperCase(); b.dataset.l=L; b.onclick=()=>setLang(L); lb.appendChild(b); }
+document.getElementById("pass").value = DATA.info.next;
+if (DATA.info.picture_b64) IMG.src = DATA.info.picture_b64;
+const wfsel = document.getElementById("wf");
+for (const w of (DATA.info.workflows || [])) { const o = document.createElement("option"); o.value = o.textContent = w; wfsel.appendChild(o); }
+document.getElementById("file").addEventListener("change", ev => { const f = ev.target.files[0]; if (!f) return;
+  const rd = new FileReader(); rd.onload = () => { IMG.src = rd.result; imgName = f.name; userImg = true; document.getElementById("m_new").checked = true; render(); }; rd.readAsDataURL(f); });
+for (const id of ["m_new", "m_cont", "st_on", "wf"]) document.getElementById(id).addEventListener("change", render);
+try { document.getElementById("prompt").value = localStorage.getItem("slovar_prompt") || ""; } catch(e) {}
+try { const qp = new URLSearchParams(location.search); if (qp.get("p")) document.getElementById("prompt").value = qp.get("p");
+      if (qp.get("lang") && LANGS.includes(qp.get("lang"))) lang = qp.get("lang"); } catch(e) {}
+document.getElementById("prompt").addEventListener("input", render);
+document.getElementById("pass").addEventListener("input", render);
+document.getElementById("q").addEventListener("input", dict);
+document.getElementById("copy").onclick = () => { const t=document.getElementById("cmd").textContent;
+  (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(()=>{const b=document.getElementById("copy"); b.textContent=T.copied[lang]; setTimeout(()=>b.textContent=T.copy[lang],1200);}).catch(()=>{}); };
+document.getElementById("dl").onclick = () => { const words = split(document.getElementById("prompt").value).filter(f=>find(f)).join("\n");
+  const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([words+"\n"],{type:"text/plain"})); a.download="nacin.txt"; a.click(); };
+setLang(LANGS.includes(lang)?lang:"sl");
+</script>
+</body>
+</html>

@@ -49,3 +49,6 @@ dictate.py
 narrator_watch.py
 set_key.py
 start.bat
+
+# the dictionary page is generated (python slovar_html.py)
+slovar.html
