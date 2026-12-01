@@ -2,6 +2,12 @@
 
 ## Colour painting, 2026-11-30 .. 12-01 (Mati in layers; the brushographer's words)
 
+- **2026-12-01, later:** while the figure's layer dries, the dry background outside it is painted (`COLOR_LAYER_WORK_ELSEWHERE`);
+  a memory guard (`memory_check`, ko/cp_memory.txt) stops between passes over `COLOR_MEM_STOP_GB` after a MemoryError in a
+  10-hour run; new words and settings: with / without inpainting (`COLOR_LAYER_INPAINT`), chiaroscuro and tenebrism
+  (`COLOR_DARK_TARGET`), expressive (`COLOR_CHROMA_BOOST`), wet in wet (`COLOR_WET_IN_WET`), impressionist (after J. Muhovič) and
+  'as before' (the settings of 23 Nov), sfumato, alla prima; the dictionary page shows the picture (or one loaded from disk) with
+  an approximation of the words and builds a style-transfer command for ComfyUI.
 - **Waiting replayed and fixed**: the no-wait decision after a pass was replayed offline (same photo, plan and code, the clock
   set to 2 and 15 minutes after the pass). Three causes: transparent white dried like an opaque paint; the bar 'worth painting'
   (`COLOR_STOP_GAIN`) also held while drying; whole shapes were too strict. Now: transparent white dries as a glaze, every wait

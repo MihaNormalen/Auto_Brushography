@@ -260,6 +260,55 @@ def plane_key(target, L):
     return out
 
 
+def mem_gb():
+    """(2026-12-01) This process's memory in GB (working set), or None."""
+    try:
+        import psutil
+        return psutil.Process().memory_info().rss / 2 ** 30
+    except Exception:
+        pass
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        class PMC(ctypes.Structure):
+            _fields_ = [("cb", wintypes.DWORD), ("PageFaultCount", wintypes.DWORD), ("PeakWorkingSetSize", ctypes.c_size_t),
+                        ("WorkingSetSize", ctypes.c_size_t), ("QuotaPeakPagedPoolUsage", ctypes.c_size_t),
+                        ("QuotaPagedPoolUsage", ctypes.c_size_t), ("QuotaPeakNonPagedPoolUsage", ctypes.c_size_t),
+                        ("QuotaNonPagedPoolUsage", ctypes.c_size_t), ("PagefileUsage", ctypes.c_size_t),
+                        ("PeakPagefileUsage", ctypes.c_size_t)]
+        c = PMC(); c.cb = ctypes.sizeof(PMC)
+        k32, ps_ = ctypes.windll.kernel32, ctypes.windll.psapi
+        k32.GetCurrentProcess.restype = wintypes.HANDLE
+        ps_.GetProcessMemoryInfo.argtypes = [wintypes.HANDLE, ctypes.POINTER(PMC), wintypes.DWORD]
+        h = k32.GetCurrentProcess()
+        if ps_.GetProcessMemoryInfo(h, ctypes.byref(c), c.cb):
+            return max(c.WorkingSetSize, c.PagefileUsage) / 2 ** 30
+    except Exception:
+        pass
+    return None
+
+
+def memory_check(i):
+    """(2026-12-01) Before pass i: collect, log; over COLOR_MEM_STOP_GB -> stop between passes. -> True = stop."""
+    import gc
+    gc.collect()
+    g = mem_gb()
+    if g is None:
+        return False
+    try:
+        open(os.path.join(DIR, "cp_memory.txt"), "a").write(f"{time.strftime('%d.%m. %H:%M:%S')}  before pass {i}: {g:.2f} GB\n")
+    except OSError:
+        pass
+    print(f"   memory: {g:.2f} GB (ko/cp_memory.txt)")
+    lim = float(setting("COLOR_MEM_STOP_GB", 8.0) or 0.0)
+    if lim > 0 and g > lim:
+        print(f"\n   MEMORY {g:.1f} GB is over COLOR_MEM_STOP_GB {lim:g}: stopping BETWEEN passes (the brush is not on the paper).\n"
+              f"   Go on in a fresh process:   python color_paint.py paint {i}\n")
+        return True
+    return False
+
+
 def whole_shapes(m, Sh, gain, block=None, prot=None, wet=None, cap=None, px_mm2=None):
     """(2026-11-30) A pass decided SHAPE BY SHAPE: whole shapes or none (see COLOR_WHOLE_SHAPES in settings.py)."""
     n = int(Sh.max()) + 1
@@ -409,6 +458,10 @@ def target_lab(img, dark, shape_hw):
     lab = lab_array(CC.srgb_to_lin(work[..., ::-1]))
     lo, hi = np.percentile(lab[..., 0], [2, 99.5])
     lab[..., 0] = dark + (np.clip(lab[..., 0], lo, hi) - lo) / max(hi - lo, 1e-6) * (96.0 - dark)
+    boost_ = float(setting("COLOR_CHROMA_BOOST", 1.0) or 1.0)
+    if abs(boost_ - 1.0) > 1e-3:                                     # (2026-12-01) expressive: the colours stronger than the template
+        w_ = 1.0 - np.clip((lab[..., 0] - 90.0) / 6.0, 0.0, 1.0)
+        lab[..., 1:] *= (1.0 + (boost_ - 1.0) * w_)[..., None]
     mod = float(setting("COLOR_MODULATION", 0.0))
     if mod > 0:
         # MODULATION (Butina after Cezanne: warm = light / near, cool = dark / far): the lights a little warmer (+b, a bit
@@ -1803,12 +1856,23 @@ def layer_file(plan, kind):
 
 def target_image(plan, state):
     """The picture the sheet is painted towards now: the background picture in the first layer, else the real one."""
-    if layers_on(plan) and (state or {}).get("layer_phase", "bg") == "bg":
+    if layers_on(plan) and (state or {}).get("layer_phase", "bg") == "bg" and bool(setting("COLOR_LAYER_INPAINT", True)):
         im = cv2.imread(layer_file(plan, "bg"))
         ref = cv2.imread(plan["image"])
         if im is not None and ref is not None:
             return cv2.resize(im, (ref.shape[1], ref.shape[0]), interpolation=cv2.INTER_AREA)
     return cv2.imread(plan["image"])
+
+
+def layer_within(plan, hw, phase):
+    """(2026-12-01) Where a layer may paint: the figure's layer inside the figure; the background layer WITHOUT inpainting
+    (COLOR_LAYER_INPAINT False) only outside it; otherwise everywhere (None)."""
+    if phase == "fig":
+        return figure_mask(plan, hw)
+    if phase == "bg" and not bool(setting("COLOR_LAYER_INPAINT", True)):
+        m = figure_mask(plan, hw)
+        return None if m is None else ~m
+    return None
 
 
 def figure_mask(plan, hw):
@@ -2239,12 +2303,16 @@ def paint(start, extra, dry_min):
             print("NOTE: no ko/cp_paper.json from pass 1: the sheet is detected now (works only while most of it is still white)")
         state = json.load(open(STATE)) if os.path.isfile(STATE) else {}
     plan["passes"] = plan["passes"][:start - 1]
-    dark_now = float(plan.get("dark", 45.0))
+    dark_now = float(setting("COLOR_DARK_TARGET", None) or plan.get("dark", 45.0))
+    if setting("COLOR_DARK_TARGET", None):
+        print(f"color_paint: the darkest of the picture -> L {dark_now:g} (COLOR_DARK_TARGET, e.g. chiaroscuro)")
     target = target_lab(target_image(plan, state), dark_now, (Hw, Ww))
     if layers_on(plan):
         ph_ = state.get("layer_phase", "bg")
-        _CTX["layer_within"] = figure_mask(plan, (Hw, Ww)) if ph_ == "fig" else None
-        print(f"color_paint: PAINTING IN LAYERS - now: {dict(bg='the background (the figure inpainted away)', fig='the figure', all='the whole')[ph_]}")
+        _CTX["layer_within"] = layer_within(plan, (Hw, Ww), ph_)
+        bg_ = ("the background (the figure inpainted away)" if bool(setting("COLOR_LAYER_INPAINT", True))
+               else "the background round the figure (no inpainting: the paper under the figure waits for its layer)")
+        print(f"color_paint: PAINTING IN LAYERS - now: {dict(bg=bg_, fig='the figure', all='the whole')[ph_]}")
     predicted = np.ones((Hw, Ww, 3))                                  # the sheet as expected (without the camera)
     i = start
     chain = 0                                                         # passes painted since the last photo, without waiting
@@ -2320,7 +2388,7 @@ def paint(start, extra, dry_min):
                                      cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r_ + 1, 2 * r_ + 1))) > 0
                     print(f"   wet now (by the age of every pass): {100 * wet0.mean():.0f}% of the picture "
                           f"(goes on without waiting up to {100 * float(setting('COLOR_WET_MAX_SHARE', 0.85)):.0f}%)")
-                    if not (cand["mask"] & wet).any():
+                    if bool(setting("COLOR_WET_IN_WET", False)) or not (cand["mask"] & wet).any():   # (2026-12-01) wet in wet
                         nowait_c = cand
                     else:                                    # the best pass that stays on dry or bare paper
                         dry = choose(predicted, target, done_of(plan["passes"]), fac, paints, Hp, Wp, stop_gain=nw_stop,
@@ -2337,6 +2405,33 @@ def paint(start, extra, dry_min):
                             nowait_c = dry
                             print(f"   while pass {i - 1} dries: {label_of(dry['paint'])} on the dry and bare parts "
                                   f"({100 * dry['share']:.0f}% of the picture, {dry['gain']:.2f} vs {cand['gain']:.2f} for the best pass)")
+        lw_in_ = _CTX.get("layer_within")
+        if (nowait_c is None and bool(setting("COLOR_LAYER_WORK_ELSEWHERE", True)) and lw_in_ is not None
+                and lw_in_.shape == (Hw, Ww) and i > start and i >= 2 and ADAPTIVE and plan["passes"]
+                and not plan["passes"][-1].get("fill") and not state.get("finishing") and not state.get("signed")
+                and chain < int(setting("COLOR_NO_WAIT_CHAIN_MAX", 6))):
+            # (2026-12-01, user) WHILE ONE LAYER DRIES, WORK ON THE OTHER: the dry parts outside this layer's area
+            n_e = sum(1 for x in plan["passes"] if not x.get("fill"))
+            ag_e = np.full((Hw, Ww), 99, np.int16)
+            for k_, x in enumerate(reversed(plan["passes"][-3:])):
+                mk = mask_of(x["picture"], (Hw, Ww))
+                ag_e[mk & (ag_e == 99)] = k_
+            mm_e = (190.0 / max(Hp, Wp)) * Hp / Hw
+            r_e = max(1, int(round(float(setting("COLOR_NO_WAIT_GAP_MM", 1.5)) / mm_e)))
+            wet_e = cv2.dilate((wet_now(plan, (Hw, Ww)) | (ag_e == 0)).astype(np.uint8),
+                               cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r_e + 1, 2 * r_e + 1))) > 0
+            else_ = choose(predicted, target, done_of(plan["passes"]), fac, paints, Hp, Wp,
+                           stop_gain=float(setting("COLOR_NO_WAIT_STOP_GAIN", 0.10)),
+                           smooth=per_stage("COLOR_MASK_SMOOTH_MM", 4.0, n_e + 1), prefer=per_stage("COLOR_PREFER", "glaze", n_e + 1),
+                           eff=efficiency(plan["passes"]), lw=float(per_stage("COLOR_LIGHTNESS_WEIGHT", 1.0, n_e + 1)), age=ag_e,
+                           focus=focus, fw=float(per_stage("COLOR_FOCUS_WEIGHT", 0.0, n_e + 1)), forbid=wet_e, within=~lw_in_)
+            if else_ is not None and else_["gain"] >= float(setting("COLOR_NO_WAIT_MIN_GAIN", 0.05)):
+                nowait_c = else_
+                print(f"   WHILE THIS LAYER DRIES, THE OTHER: {label_of(else_['paint'])} on the dry parts outside it "
+                      f"({100 * else_['share']:.0f}% of the picture, promises {else_['gain']:.2f})")
+            else:
+                print("   outside this layer: nothing dry worth painting either"
+                      + (f" (best {label_of(else_['paint'])} {else_['gain']:.2f})" if else_ is not None else ""))
         if nowait_c is None and i > start and i >= 2 and ADAPTIVE and plan["passes"] and not state.get("finishing"):
             print(f"   (no pass without waiting: chain {chain}, wet by age "
                   f"{100 * float(wet_now(plan, work_shape(plan)[0]).mean()):.0f}%)")
@@ -2502,8 +2597,8 @@ def paint(start, extra, dry_min):
             # learned value is no measure for it (2026-11-17 replay: black over wet green read as grey -> L 71)
             sw = {p_: (np.array(t_["t"], float), np.array(t_["r"], float)) for p_, t_ in state["tests"].items() if t_.get("sane")}
             rd = reachable_dark(sw, list(sw)) + 2.0
-            state["dark"] = min(float(plan.get("dark", 45.0)) + float(setting("COLOR_REACHABLE_MAX_LIFT", 10.0)),
-                                max(float(plan.get("dark", 45.0)), rd))
+            base_dark_ = float(setting("COLOR_DARK_TARGET", None) or plan.get("dark", 45.0))   # (2026-12-01) the run's own darkest
+            state["dark"] = min(base_dark_ + float(setting("COLOR_REACHABLE_MAX_LIFT", 10.0)), max(base_dark_, rd))
         if "dark" in state:
             want_dark = float(state["dark"])
             rd = want_dark
@@ -2621,7 +2716,7 @@ def paint(start, extra, dry_min):
                 nxt_ = {"bg": "fig", "fig": "all"}[state.get("layer_phase", "bg")]
                 state["layer_phase"], state["phase_from"] = nxt_, len(plan["passes"])
                 target = target_lab(target_image(plan, state), dark_now, (Hw, Ww))
-                _CTX["layer_within"] = figure_mask(plan, (Hw, Ww)) if nxt_ == "fig" else None
+                _CTX["layer_within"] = layer_within(plan, (Hw, Ww), nxt_)
                 de_now = float(np.median(np.linalg.norm(lab_array(now) - target, axis=2)))
                 print(f"\n{'=' * 100}\nTHE NEXT LAYER: {dict(fig='THE FIGURE - an opaque underlayer, then the figure', all='THE WHOLE - corrections of the whole picture')[nxt_]} "
                       f"(dE now {de_now:.1f})")
@@ -2705,6 +2800,8 @@ def paint(start, extra, dry_min):
         predicted = apply(now, c, fac)
         tests = test_strokes_for(i, plan, q, state, fac)
         json.dump(state, open(STATE, "w"), indent=1)
+        if memory_check(i):                                               # (2026-12-01) a fresh process before memory runs out
+            break
         run_pass(i, plan, extra, first=(i == start), last=last, info=job_info(i, plan, q, fac), tests=tests)
         try:                                                              # (2026-11-29) for the age map: when it was painted
             plan["passes"][i - 1]["painted_at"] = time.time()
@@ -2755,7 +2852,10 @@ def main(argv=None):
         print(f"color_paint: the words from ko/nacin.txt")
     if words:
         import slovar
-        slovar.apply(words, S)
+        st_w = slovar.apply(words, S)
+        if "COLOR_DRY_MIN" in st_w and abs(float(a.dry) - float(DRY_MIN)) < 1e-9:
+            a.dry = float(st_w["COLOR_DRY_MIN"])
+            print(f"   nacin: drying {a.dry:g} min between passes")
     if a.cmd == "make":
         make(a.image, a.paints, dark=a.dark)
         if not a.plan_only:                                           # one step: the forecast, then the painting straight away

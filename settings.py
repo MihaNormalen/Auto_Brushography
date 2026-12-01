@@ -803,3 +803,10 @@ COLOR_FINISH_DRY_MIN = 3.0         # thin finishing lines dry this many minutes,
 SIGN_STRONG_PAINTS = None          # the signature's paints; None = the opaque ones darkest over a mid-light sheet, darkest first
 COLOR_SIGN_MAX_LUM = 0.40         #   ... one coat over a mid-light sheet must be darker than this
 COLOR_KEEPER = True                # the keeper of relations prints after every photo (ko/cp_keeper.txt); it does not steer yet
+COLOR_LAYER_INPAINT = True         # (2026-12-01) layers: the background layer towards the inpainted background (True) or only round
+                                   #   the figure, the paper under it waiting for the figure's layer (False). Words: z / brez vslikavanja
+COLOR_WET_IN_WET = False           # (2026-12-01) wet in wet: the next pass may go into the wet paint on purpose ("mokro v mokro")
+COLOR_CHROMA_BOOST = 1.0           # (2026-12-01) the target's colours this many times stronger (ekspresivno: 1.4); 1 = as the template
+COLOR_DARK_TARGET = None           # (2026-12-01) the picture's darkest becomes this L in this run (None = the plan's own; chiaroscuro: 32)
+COLOR_MEM_STOP_GB = 8.0            # (2026-12-01, MemoryError after ~10 h) over this the run stops BETWEEN passes: go on with paint N
+COLOR_LAYER_WORK_ELSEWHERE = True  # (2026-12-01, user) while the figure's layer dries, the dry background outside it is painted
