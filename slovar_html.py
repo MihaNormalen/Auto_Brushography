@@ -56,15 +56,16 @@ def paints_info():
 def previews():
     """Pictures of what a word does, where there is one (made by the tests of 30.11)."""
     pv = {}
-    f = os.path.join(HERE, "okrepi_plane_primerjava.jpg")
+    PV = next((x.split("=", 1)[1] for x in sys.argv[1:] if x.startswith("--pv=")), HERE)   # the folder with the test pictures
+    f = os.path.join(PV, "okrepi_plane_primerjava.jpg")
     if os.path.isfile(f):
         a = cv2.imread(f); h = a.shape[0]; w = (a.shape[1] - 16) // 3
         cells = [a[48:, i * (w + 8):i * (w + 8) + w] for i in range(3)]
         pv["_base"] = b64(cells[0]); pv["planes_strong"] = b64(cells[1]); pv["planes_inverted"] = b64(cells[2])
-    f = os.path.join(HERE, "predogled_bela_kontrast.jpg")
+    f = os.path.join(PV, "predogled_bela_kontrast.jpg")
     if os.path.isfile(f):
         pv["preview_strokes"] = b64(cv2.imread(f)[56:])
-    f = os.path.join(HERE, "smer_zadaj_po_obliki.jpg")
+    f = os.path.join(PV, "smer_zadaj_po_obliki.jpg")
     if os.path.isfile(f):
         a = cv2.imread(f); half = a.shape[0] // 2
         pv["far_flat"] = b64(a[56:half]); pv["far_form"] = b64(a[half + 56:])
@@ -74,10 +75,11 @@ def previews():
 def main():
     entries = [{"key": e[0], "ph": e[1], "set": {k: (list(v) if isinstance(v, tuple) else v) for k, v in e[2].items()},
                 "sl": e[3], "en": e[4], "live": e[5]} for e in slovar.E]
-    data = {"entries": entries, "info": paints_info(), "pv": previews()}
+    data = {"entries": entries, "info": paints_info(), "pv": previews(), "demo": "--demo" in sys.argv}
     html = open(os.path.join(HERE, "slovar_template.html"), encoding="utf-8").read()
     html = html.replace("/*DATA*/null", json.dumps(data, ensure_ascii=False))
-    out = os.path.join(HERE, "slovar.html")
+    args = [x for x in sys.argv[1:] if not x.startswith("--")]
+    out = args[0] if args else os.path.join(HERE, "slovar.html")
     open(out, "w", encoding="utf-8").write(html)
     print("saved", out, f"({len(entries)} words, {len(data['info']['paints'])} paints, {len(data['pv'])} pictures)")
 

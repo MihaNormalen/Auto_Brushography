@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noai, noimageai">
 <title>Slovar čopičografa</title>
 <style>
 :root{--bg:#f6f4ef;--panel:#fffdf8;--ink:#1d1b18;--ink2:#5d5850;--line:#ddd6c9;--acc:#2f5d50;--acc2:#e7efe9;--warn:#8a3b12;--warnbg:#fbeee6;--chip:#efe9dd;}
@@ -61,6 +62,7 @@ input[type=number]{width:80px}
   <div><h1 id="t_title"></h1><div class="muted" id="t_sub"></div></div>
   <div class="langs" id="langs"></div>
 </header>
+<div id="demo" style="display:none;margin:14px 24px 0;padding:10px 14px;border:1px dashed var(--acc);border-radius:6px;background:var(--acc2);font-size:14px"></div>
 <main>
   <div>
     <section>
@@ -136,6 +138,7 @@ const T = {
  saveto:{sl:"sliko shrani v C:\\py\\autobrush1\\ko (brskalnik je ne more shraniti sam)",en:"save the picture into C:\\py\\autobrush1\\ko (the browser cannot save it there itself)",de:"das Bild in C:\\py\\autobrush1\\ko speichern (der Browser kann es nicht selbst)",fr:"enregistrez l’image dans C:\\py\\autobrush1\\ko (le navigateur ne peut pas le faire)"},
  eff:{sl:"v približku: ",en:"in the approximation: ",de:"in der Annäherung: ",fr:"dans l’approximation : "},
  effnone:{sl:"izbrani izrazi nimajo vidnega približka (npr. sušenje, risba) - stroj jih še vedno upošteva",en:"the chosen words have no visible approximation (e.g. drying, drawing) - the machine still uses them",de:"die gewählten Wörter haben keine sichtbare Annäherung (z. B. Trocknen, Zeichnung) - die Maschine nutzt sie trotzdem",fr:"les mots choisis n’ont pas d’approximation visible (séchage, dessin) - la machine les utilise quand même"},
+ demo:{sl:"DEMO vmesnika Čopičografa. Vse tu deluje v brskalniku - razčlenitev navodila, slovar v štirih jezikih, približek na sliki - ukaz na koncu pa v ateljeju izvrši stroj, ki slika s čopičem in kamero. Naložiš lahko tudi svojo sliko; nikamor se ne pošlje.",en:"A DEMO of the Čopičograf's interface. Everything here runs in the browser - the prompt analysed, the dictionary in four languages, an approximation on the picture - while the command at the end is run in the studio by the machine that paints with a brush and a camera. You can load your own picture too; it is sent nowhere.",de:"Eine DEMO der Oberfläche des Čopičograf. Alles läuft im Browser - die Anweisung zerlegt, das Wörterbuch in vier Sprachen, eine Annäherung am Bild - den Befehl am Ende führt im Atelier die Maschine aus, die mit Pinsel und Kamera malt. Ein eigenes Bild kann geladen werden; es wird nirgends hingeschickt.",fr:"Une DÉMO de l’interface du Čopičograf. Tout fonctionne dans le navigateur - la consigne analysée, le dictionnaire en quatre langues, une approximation sur l’image - la commande finale est exécutée à l’atelier par la machine qui peint au pinceau avec une caméra. Vous pouvez charger votre image ; elle n’est envoyée nulle part."},
  pv:{sl:"Predogled",en:"Preview",de:"Vorschau",fr:"Aperçu"},
  pvnone:{sl:"Za izbrane izraze še ni slike učinka.",en:"No picture of the effect for these words yet.",de:"Für diese Wörter noch kein Bild der Wirkung.",fr:"Pas encore d'image de l'effet pour ces mots."},
  base:{sl:"cilj kot v predlogi",en:"the target as in the picture",de:"das Ziel wie im Bild",fr:"la cible comme dans l'image"},
@@ -243,7 +246,49 @@ function approx(sets){
     }
     x.putImageData(d, 0, 0);
   }
+  if (sets.COLOR_HARMONY) { chord(x, w, h, sets); eff.push("akord / chord: " + sets.COLOR_HARMONY); }
+  if (sets.COLOR_GLAZES_ONLY) eff.push("same lazure / glazes only");
   return eff;
+}
+// THE COLOUR CHORD as in color_paint.harmony(): Lab, Itten's twelve-part circle, the values stay, the paper stays
+const IT = [0,30,60,90,120,150,180,210,240,270,300,330,360], IT_LAB = [95,75,60,45,30,-10,-45,-70,-95,-160,-210,-235,-265];
+const CHORDS = {mono:[0], complement:[0,180], split:[0,150,210], triad:[0,120,240], tetrad:[0,90,180,270], analog:[-30,0,30]};
+function interp(v, xs, ys){ if (v <= xs[0]) return ys[0]; for (let i = 1; i < xs.length; i++) if (v <= xs[i]) return ys[i-1] + (ys[i]-ys[i-1]) * (v-xs[i-1]) / (xs[i]-xs[i-1]); return ys[ys.length-1]; }
+function toIt(hh){ hh = ((hh % 360) + 360) % 360; const u = hh > 95 ? hh - 360 : hh; return interp(-u, IT_LAB.map(v=>-v), IT); }
+function fromIt(a){ a = ((a % 360) + 360) % 360; return ((interp(a, IT, IT_LAB) % 360) + 360) % 360; }
+function lin(c){ return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); }
+function gam(c){ c = Math.max(0, Math.min(1, c)); return c <= 0.0031308 ? 12.92 * c : 1.055 * Math.pow(c, 1/2.4) - 0.055; }
+function rgb2lab(r, g, b){ r = lin(r); g = lin(g); b = lin(b);
+  let X = (0.4124*r + 0.3576*g + 0.1805*b) / 0.95047, Y = 0.2126*r + 0.7152*g + 0.0722*b, Z = (0.0193*r + 0.1192*g + 0.9505*b) / 1.08883;
+  const f = t => t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16/116; X = f(X); Y = f(Y); Z = f(Z);
+  return [116*Y - 16, 500*(X - Y), 200*(Y - Z)]; }
+function lab2rgb(L, A, B){ const fy = (L + 16) / 116, fx = fy + A / 500, fz = fy - B / 200;
+  const g = t => t*t*t > 0.008856 ? t*t*t : (t - 16/116) / 7.787; const X = g(fx) * 0.95047, Y = g(fy), Z = g(fz) * 1.08883;
+  return [gam(3.2406*X - 1.5372*Y - 0.4986*Z), gam(-0.9689*X + 1.8758*Y + 0.0415*Z), gam(0.0557*X - 0.2040*Y + 1.0570*Z)]; }
+function chord(x, w, h, sets){
+  const d = x.getImageData(0, 0, w, h), a = d.data, n = a.length / 4, Ls = new Float32Array(n), Cs = new Float32Array(n), Hs = new Float32Array(n);
+  const hist = new Float64Array(36);
+  for (let i = 0; i < n; i++) { const [L, A, B] = rgb2lab(a[4*i]/255, a[4*i+1]/255, a[4*i+2]/255);
+    Ls[i] = L; Cs[i] = Math.hypot(A, B); Hs[i] = (Math.atan2(B, A) * 180 / Math.PI + 360) % 360;
+    if (Cs[i] > 8 && L < 92) hist[Math.floor(Hs[i] / 10) % 36] += Cs[i]; }
+  let base = sets.COLOR_HARMONY_HUE;
+  if (base == null) { let bi = 0, bv = -1; for (let k = 0; k < 36; k++) { const v = hist[k] + 0.5 * (hist[(k+35)%36] + hist[(k+1)%36]); if (v > bv) { bv = v; bi = k; } } base = bi * 10 + 5; }
+  const kind = sets.COLOR_HARMONY, s = sets.COLOR_HARMONY_STRENGTH ?? 1;
+  const sorted = Array.from(Ls).sort((p, q) => p - q), lo = sorted[Math.floor(n * 0.1)], hi = sorted[Math.floor(n * 0.9)];
+  const hb = sets.COLOR_HARMONY_HUE2 ?? fromIt(toIt(base) + 180), bI = toIt(base);
+  const his = (CHORDS[kind] || [0]).map(o => (bI + o + 360) % 360);
+  for (let i = 0; i < n; i++) {
+    const L = Ls[i], wv = s * (1 - Math.max(0, Math.min(1, (L - 90) / 6)));
+    let C = Cs[i], hh = Hs[i];
+    if (kind === "grey") C = C * (1 - wv);
+    else if (kind === "duo") { const t = Math.max(0, Math.min(1, (L - lo) / Math.max(hi - lo, 1e-6))), ra = base * Math.PI / 180, rb = hb * Math.PI / 180;
+      const hd = (Math.atan2((1-t)*Math.sin(ra) + t*Math.sin(rb), (1-t)*Math.cos(ra) + t*Math.cos(rb)) * 180 / Math.PI + 360) % 360;
+      hh = hh + wv * ((((hd - hh + 540) % 360) + 360) % 360 - 180); C = Math.max(C, wv * 18); }
+    else { const hI = toIt(hh); let best = 999; for (const c of his) { const dd = (((c - hI + 540) % 360) + 360) % 360 - 180; if (Math.abs(dd) < Math.abs(best)) best = dd; }
+      hh = fromIt(hI + wv * best); }
+    const r = hh * Math.PI / 180, [R, G, B] = lab2rgb(L, C * Math.cos(r), C * Math.sin(r));
+    a[4*i] = R * 255; a[4*i+1] = G * 255; a[4*i+2] = B * 255; }
+  x.putImageData(d, 0, 0);
 }
 function fig(src, cap){ const f=document.createElement("figure"); f.innerHTML="<img alt=''><figcaption></figcaption>"; f.querySelector("img").src=src; f.querySelector("figcaption").textContent=cap; return f; }
 function esc(s){ return String(s).replace(/[&<>"]/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
@@ -281,6 +326,7 @@ function setLang(L){
   lang=L; try{localStorage.setItem("slovar_lang",L);}catch(e){}
   document.documentElement.lang=L;
   for (const k of ["title","sub","prompt","sets","cmd","pv","paints","dict"]) document.getElementById("t_"+k).textContent=T[k][L];
+  if (DATA.demo) { const dm = document.getElementById("demo"); dm.style.display = "block"; dm.textContent = T.demo[L]; }
   document.getElementById("t_pass").textContent=T.pass[L];
   for (const [id, k] of [["t_img","img"],["t_orig","orig"],["t_approx","approx"],["t_new","newsheet"],["t_cont","cont"],["t_st","st"]]) document.getElementById(id).textContent = T[k][L]; document.getElementById("t_cmdnote").textContent=T.cmdnote[L];
   document.getElementById("t_paintsnote").textContent=T.paintsnote[L]+(DATA.info.picture?"  ("+DATA.info.picture+")":"");

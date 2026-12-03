@@ -2,6 +2,42 @@
 
 ## Colour painting, 2026-11-30 .. 12-01 (Mati in layers; the brushographer's words)
 
+- **2026-12-02, evening: the underpainting as the skeleton** (user, sheet 16 went green on green). A covering paint goes only
+  where its hue is the wanted complement (`COLOR_UNDERPAINT_HUE_DEG`, Itten), a neutral one only where the underpainting is
+  grey or dark; big shapes first, then smaller (`COLOR_UNDERPAINT_SIZE_STEPS`, shares of the picture - any format); it lasts
+  as long as it brings something (`COLOR_UNDERPAINT_PASSES` 20 is only a guard); over it glazes are preferred, so the
+  complement shows through. The size rules are shares of the picture now (`COLOR_PATCH_MAX_SHAPE_SHARE` 2 %).
+- **2026-12-02: big shapes whole, details small** (`COLOR_PATCH_MAX_SHAPE_MM2` 600). User (sheet 15, the leaves beside the
+  mother too nervous): "a big area takes wide strokes even in the front plane - that is the difference between detail and
+  first plan; details come over it". A shape bigger than 600 mm2 is painted whole or not at all; patches only in smaller
+  shapes.
+- **2026-12-02: the underpainting** (`COLOR_UNDERPAINT` "complement" / "tone", words "komplementarna podslikava",
+  "podslikava v tonu"). A new sheet starts with it: each shape (color_shapes) its middle value from the picture, in the
+  muted complement of its colour on Itten's circle (or one warm earth tone); covering paints, no white, broad; the lights
+  stay paper. When it gains nothing more (or after `COLOR_UNDERPAINT_PASSES`) the painting goes over it with glazes; the
+  figure gets no white underlayer of its own. Also: the finish paints all edge lines in one paint when the per-line split
+  is too thin (it gave up before), and the signature is always painted (a pass with only the signature if nothing else).
+- **2026-12-01, late: coats counted on one spot** (`COLOR_COATS_PER_SPOT`). `COLOR_MAX_COATS` ("at most 6 coats of one paint
+  on any spot") counted every pass of the paint on the whole sheet: after six passes in six places a paint was forbidden
+  everywhere. At pass 58 of Mati nearly every paint was, and the run went to the finish at dE 19 while yellow, white and
+  green still promised 1.5-3. Now the passes of a paint overlapping on one spot are counted (98th percentile).
+- **2026-12-01, evening: learning only where a pass was alone.** In a chain of passes without a photo every pass learned from
+  the whole change on its area: a glaze under a later opaque black became "lets through 3 %", one under a white "does
+  nothing" - with such values nothing seemed worth painting and the run thought it was done at dE 22 (the user: "it paints
+  ever faster, but it is also ever sooner satisfied"). Now a pass learns only from the spots no other pass of its chain
+  touched; a glaze measured at the very edge (3 % or 100 % on all lights) is not learned; a value moves at most x2 per pass
+  (`COLOR_LEARN_GUARD`, `COLOR_LEARN_MAX_STEP`). The Mati sheet's transparent black, magenta and green were reset to their
+  test strokes (backup in copicograf_nadgradnje_2026-11-29/backup_live_20261201_1920_learn).
+- **2026-12-01, evening: colour chords and watercolour** (the lexicon: BARVNI AKORD, KOMPONIRANJE BARV after Itten; LAZURA;
+  SLIKARSTVO 3a). `COLOR_HARMONY` moves the target's colours into a chord on Itten's twelve-part circle, the values stay:
+  grisaille, mono, duo, complement, split, triad, tetrad, analog (`COLOR_HARMONY_HUE`, words "v modri" etc.).
+  `COLOR_GLAZES_ONLY` (word "akvarel"): transparent paints only, the paper is the white; the darkest glaze signs.
+  Every rebuild of the target now keeps the depth key (it was lost when the darkest value was adjusted). The dictionary
+  page previews the chords; the website demo updated.
+- **2026-12-01, evening: drying by one rule** (`COLOR_DRY_V2`, replaces five stacked patches: chain of 2, 85 % wet, layer elsewhere,
+  wait-until-next, since-photo shortcuts). Every pass has its own clock (`dry_minutes`); each decision paints the dry parts when worth it,
+  otherwise waits only until the next part is dry; the photo when everything is dry. A shape touched by wet paint waits whole
+  (`COLOR_DRY_SHAPE_WET_MAX`), so a pass on the dry parts never paints half a shape. `COLOR_DRY_V2 = False` brings the old way back.
 - **2026-12-01, later:** while the figure's layer dries, the dry background outside it is painted (`COLOR_LAYER_WORK_ELSEWHERE`);
   a memory guard (`memory_check`, ko/cp_memory.txt) stops between passes over `COLOR_MEM_STOP_GB` after a MemoryError in a
   10-hour run; new words and settings: with / without inpainting (`COLOR_LAYER_INPAINT`), chiaroscuro and tenebrism

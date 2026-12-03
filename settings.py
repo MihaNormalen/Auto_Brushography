@@ -99,6 +99,7 @@ COLOR_MAX_PASSES = 0       # (2026-11-23, user: "it ends when it is done, not af
                            # the end is COLOR_END_NO_BEST + the finish) at most this many passes, fill-ins not counted (one pass with its drying is about 45-70 min). 2026-11-16: 20 -> 40,
                            # only a safety net now: the run ends when the camera sees no more progress (COLOR_STOP_PATIENCE). (2026-11-15: 12 -> 20, the run of 13:18 stopped at 12 while passes still helped 0.5-0.6)
 COLOR_MAX_COATS = 6        # at most this many coats of one paint on any spot (2026-11-13: one coat of the black took only ~10% of the light)
+COLOR_COATS_PER_SPOT = True  # (2026-12-01) ... counted ON ONE SPOT (the passes of that paint overlapping there), not every pass on the sheet
 COLOR_STOP_GAIN = 0.25     # (2026-11-15: 0.4 -> 0.25) the end: when the best next pass would bring the painting less than this much nearer to the picture
                            # (colour difference dE, averaged over the whole picture; a pass that improves 10% of it by 4 = 0.4).
                            # (the raw promise; which pass is chosen goes by the promise x what that paint really kept, COLOR_TRUST_*)
@@ -674,9 +675,13 @@ VERBOSE = False            # False = key lines only; True = everything
 COLOR_END_NO_BEST = 6        # THE COLOUR IS DONE when the sheet has not got better than its best for this many passes (no pass
                              # limit any more; run K was best at pass 30, passes 31-40 only worse). 0 = off
 COLOR_ASK_END = True         # (2026-11-25, user) before the finish: the parts picture / sheet and "I think it is finished. Finish now?
-COLOR_ASK_END_MIN = 0.0      #   [Y/n]" - 0 = it waits for the answer, also all night (user: "I come in the morning and decide"; the brush
+COLOR_ASK_END_MIN = 60.0     # (2026-12-01: was 0) ... no answer within this many minutes (see COLOR_ASK_END_NO_ANSWER);
+                             #   old note:   [Y/n]" - 0 = it waits for the answer, also all night (user: "I come in the morning and decide"; the brush
                              #   is rinsed after every pass); > 0 = no answer within this many minutes is Y. n = LOOK AGAIN:
 COLOR_LOOK_AGAIN_PASSES = 6  # (2026-11-29: was 3; the diagnosis now ends it sooner when nothing important is left)   this many passes from whole parts and shapes with looser keys and random guesses, then it asks again
+COLOR_ASK_END_NO_ANSWER = "again"  # (2026-12-01, user) no answer in COLOR_ASK_END_MIN: "again" = look again a little, then ask and wait
+                                   #   again (every hour something) | "finish" = the finish (as before with a time limit)
+COLOR_ASK_END_IDLE_PASSES = 2      # ... passes of such an unanswered round
 COLOR_LOOK_AGAIN_GUESSES = 12  #   random guesses per pass (1-3 paints, a random smoothing, either order), ranked by the forecast
 COLOR_LOOK_AGAIN_SHARE = 0.5   #   one of those promising at least this share of the best is tried (not always the best: the camera decides)
 COLOR_LOOK_AGAIN_MIN_GAIN = 0.03  #   the least a guess must promise
@@ -781,6 +786,8 @@ COLOR_WHOLE_SHAPE_MIN_GAIN = 0.0  # (2026-11-30 night: was 0.5 - it killed the l
 #   #   ... and painting all of it improves it on average by at least this (dE per spot)
 COLOR_PREVIEW_STROKES = True       # the live preview of a colour pass: the planned strokes (ribbons), not the pass picture's blobs
 COLOR_SHAPE_PATCH_MIN_MM2 = 30.0   # (2026-11-30 night) in shapes not painted whole: the wanted part stays when at least this big
+COLOR_PATCH_MAX_SHAPE_SHARE = 0.02 # (2026-12-02, user) a shape bigger than this share of the picture is painted WHOLE or not at all
+                                   #   front); patches only in smaller shapes = the details. 0 = patches everywhere (as before)
 COLOR_NO_WAIT_STOP_GAIN = 0.10     # (2026-11-30 night) while the last pass dries, a pass on the dry parts needs only this promise
                                    #   (not COLOR_STOP_GAIN, which still decides when the picture is done)
 
@@ -810,3 +817,31 @@ COLOR_CHROMA_BOOST = 1.0           # (2026-12-01) the target's colours this many
 COLOR_DARK_TARGET = None           # (2026-12-01) the picture's darkest becomes this L in this run (None = the plan's own; chiaroscuro: 32)
 COLOR_MEM_STOP_GB = 8.0            # (2026-12-01, MemoryError after ~10 h) over this the run stops BETWEEN passes: go on with paint N
 COLOR_LAYER_WORK_ELSEWHERE = True  # (2026-12-01, user) while the figure's layer dries, the dry background outside it is painted
+COLOR_DRY_V2 = True                # (2026-12-01, user) DRYING BY ONE RULE: every pass has its own clock (glaze COLOR_DRY_MIN, covering
+                                   #   COLOR_DRY_MIN_OPAQUE, small COLOR_DRY_SMALL_MIN, finish lines COLOR_FINISH_DRY_MIN); each decision
+                                   #   paints the dry parts when worth it (COLOR_NO_WAIT_MIN_GAIN), otherwise waits only until the NEXT
+                                   #   part is dry; the photo when everything is dry. False = the old patches (chain, 85 %, ...)
+COLOR_DRY_ALL_WITHIN_MIN = 8.0     # ... when everything is dry within this many minutes anyway, it waits for that and takes the photo
+COLOR_DRY_SHAPE_WET_MAX = 0.02     # (2026-12-01, user: "never forget the whole") a shape more than this share wet waits WHOLE: a pass on
+COLOR_HARMONY = None               # (2026-12-01, the lexicon: BARVNI AKORD, KOMPONIRANJE BARV - Itten) the target's colours moved into
+                                   #   one chord, the values stay: None | "grey" (grisaille) | "mono" | "duo" (darks one hue, lights
+                                   #   another) | "complement" | "split" | "triad" | "tetrad" | "analog"
+COLOR_HARMONY_HUE = None           # ... the chord's first hue, Lab degrees (red ~30, orange ~60, yellow ~90, green ~150, blue ~265,
+                                   #   violet ~310); None = the picture's own leading hue
+COLOR_HARMONY_HUE2 = None          # ... the second hue of "duo" (None = the complement of the first)
+COLOR_HARMONY_STRENGTH = 1.0       # ... 0..1: how far the colours move into the chord
+COLOR_GLAZES_ONLY = False          # (2026-12-01) watercolour: only the transparent paints, no whites, no opaques - the paper is the white
+COLOR_UNDERPAINT = None            # (2026-12-02, user) THE UNDERPAINTING first, on a new sheet: None | "complement" (each shape its
+                                   #   middle value in the complement of its colour, Itten's circle) | "tone" (one warm earth tone);
+                                   #   covering paints, no white, broad; then the painting with glazes over it
+COLOR_UNDERPAINT_PASSES = 20       # ... the underpainting lasts as long as it still brings something (this is only a guard; 12-02: was 8)
+COLOR_UNDERPAINT_L_MIN = 30.0      # ... the middle value of a shape held between these (no black, no white under the picture)
+COLOR_UNDERPAINT_L_MAX = 75.0
+COLOR_UNDERPAINT_PAPER_L = 88.0    # ... the picture's lights above this stay paper
+COLOR_UNDERPAINT_CHROMA = 0.7      # ... the complement muted: this share of the shape's own chroma, at most _CHROMA_MAX
+COLOR_UNDERPAINT_CHROMA_MAX = 28.0
+COLOR_UNDERPAINT_SMOOTH_MM = 6.0   # ... broad areas
+COLOR_UNDERPAINT_HUE_DEG = 60.0    # (2026-12-02) a covering paint goes only where its hue is within this of the wanted complement (Itten)
+COLOR_UNDERPAINT_SIZE_STEPS = (0.04, 0.01, 0.0)  # (2026-12-02, user) big shapes first: the underpainting passes go on shapes of at least
+COLOR_UNDERPAINT_PER_SIZE = 2      #   4 % of the picture, then 1 %, then all - this many passes per size (shares: the same on any format)
+                                   #   the dry parts takes only shapes it can paint whole (direction, shape, the value of the whole figure)
