@@ -65,20 +65,20 @@ Izraz deluje v kateremkoli od štirih jezikov, z ali brez šumnikov.
 
 ## široka poteza
 
-- **SL:** široka poteza · široko · široke poteze
-- **EN:** broad stroke · broad · broad strokes
-- **DE:** breit · breite Striche
-- **FR:** large · touches larges
+- **SL:** široka poteza
+- **EN:** broad stroke
+- **DE:** breiter Strich
+- **FR:** trait large
 - *široke, kratke poteze, kolikor čopič zmore; smer iz kart je le vodilo*
 - *broad, short strokes, as wide as the brush goes*
 - nastavitve: `LEAF_TARGET_MM = 14.0`, `LEAF_WIDTH_MM = (5.0, 18.0)`, `LEAF_ASPECT = (2.5, 5.0)`, `LEAF_VEIN_VARIETY = 0.1`, `FLOW_DEPTH_SIZE = False`
 
 ## drobna poteza
 
-- **SL:** drobna poteza · drobno · drobne poteze
-- **EN:** fine stroke · fine · fine strokes
-- **DE:** fein · feine Striche
-- **FR:** fin · touches fines
+- **SL:** drobna poteza
+- **EN:** fine stroke
+- **DE:** feiner Strich
+- **FR:** trait fin
 - *drobnejše, daljše poteze*
 - *finer, longer strokes*
 - nastavitve: `LEAF_TARGET_MM = 8.0`, `LEAF_WIDTH_MM = (3.0, 10.0)`, `LEAF_ASPECT = (4.0, 10.0)`, `LEAF_VEIN_VARIETY = 0.4`
@@ -95,10 +95,10 @@ Izraz deluje v kateremkoli od štirih jezikov, z ali brez šumnikov.
 
 ## lisasta gradnja
 
-- **SL:** lisasta gradnja · po lisah
-- **EN:** built in patches · in patches
-- **DE:** in Flecken
-- **FR:** par taches
+- **SL:** lisasta gradnja
+- **EN:** built in patches
+- **DE:** fleckiger Aufbau
+- **FR:** construction par taches
 - *nanos po lisah, kjer barva manjka (kot prej)*
 - *a pass in patches where the colour is missing*
 - nastavitve: `COLOR_WHOLE_SHAPES = False`
@@ -135,9 +135,9 @@ Izraz deluje v kateremkoli od štirih jezikov, z ali brez šumnikov.
 
 ## lokalna bela
 
-- **SL:** lokalna bela · bela lokalno
-- **EN:** local white · white stays local
-- **DE:** Weiß nur lokal
+- **SL:** lokalna bela
+- **EN:** local white
+- **DE:** lokales Weiß
 - **FR:** blanc local
 - *bela le na majhnih mestih (ne mleči slike)*
 - *white only in small places (no milky veil)*
@@ -145,10 +145,10 @@ Izraz deluje v kateremkoli od štirih jezikov, z ali brez šumnikov.
 
 ## toplo-hladna modulacija
 
-- **SL:** toplo-hladna modulacija · tople luči hladne sence · modulacija
-- **EN:** warm-cold modulation · warm lights cool shadows · modulation
-- **DE:** warme Lichter kühle Schatten · Modulation
-- **FR:** lumières chaudes ombres froides · modulation
+- **SL:** toplo-hladna modulacija
+- **EN:** warm-cold modulation
+- **DE:** Warm-Kalt-Modulation
+- **FR:** modulation chaud-froid
 - *Cézannova modulacija: luči toplejše, sence hladnejše*
 - *Cézanne's modulation: warmer lights, cooler shadows*
 - nastavitve: `COLOR_MODULATION = 5.0`
@@ -165,10 +165,10 @@ Izraz deluje v kateremkoli od štirih jezikov, z ali brez šumnikov.
 
 ## gradnja v plasteh
 
-- **SL:** gradnja v plasteh · od zadaj naprej · po plasteh
-- **EN:** building in layers · back to front · in layers
-- **DE:** von hinten nach vorne · in Schichten
-- **FR:** de l'arrière vers l'avant · par couches
+- **SL:** gradnja v plasteh
+- **EN:** building in layers
+- **DE:** Aufbau in Schichten
+- **FR:** construction en couches
 - *najprej ozadje, potem figura, potem celota*
 - *the background first, then the figure, then the whole*
 - nastavitve: `COLOR_LAYERS = True`
@@ -185,20 +185,20 @@ Izraz deluje v kateremkoli od štirih jezikov, z ali brez šumnikov.
 
 ## lisasta modulacija
 
-- **SL:** lisasta modulacija · impresionistično · impresionizem
-- **EN:** modulation in patches · impressionist · impressionistic
-- **DE:** impressionistisch
-- **FR:** impressionniste
+- **SL:** lisasta modulacija
+- **EN:** modulation in patches
+- **DE:** fleckige Modulation
+- **FR:** modulation par taches
 - *impresionizem (Muhovič): kratke geste in barvne lise druga ob drugi (točkovna gramatika, optično mešanje), odprte oblike brez risbe, svetle in čiste barve*
 - *impressionism (Muhovič): short gestures and colour patches side by side (point grammar, optical mixing), open forms without drawing, light pure colours*
 - nastavitve: `COLOR_INFILL_STYLE = ('bands', 'voronoi', 'voronoi')`, `COLOR_SHAPES = False`, `COLOR_WHOLE_SHAPES = False`, `COLOR_CONNECT_MM = 0.0`, `COLOR_MASK_SMOOTH_MM = (3.0, 1.5, 1.0)`, `COLOR_EDGE_PASSES_MAX = 0`, `COLOR_DARK_TARGET = 55.0`, `COLOR_CHROMA_BOOST = 1.15`, `LEAF_TARGET_MM = 8.0`, `LEAF_ASPECT = (1.5, 3.0)`
 
 ## prevlada barve
 
-- **SL:** prevlada barve · ekspresivno · ekspresionizem
-- **EN:** dominance of colour · expressive · expressionist
-- **DE:** expressiv · expressionistisch
-- **FR:** expressif · expressionniste
+- **SL:** prevlada barve
+- **EN:** dominance of colour
+- **DE:** Vorherrschaft der Farbe
+- **FR:** dominance de la couleur
 - *ekspresionizem (Muhovič): močne čiste barve, veliki kontrasti, redukcija na bistveno - barve ×1,4, močan topel-hladen kontrast, barva pred vrednostjo, kritne barve, dolge široke poteze z gesto, krepki obrisi, konča prej*
 - *expressionism (Muhovič): strong pure colours, big contrasts, reduction to the essential - colours ×1.4, strong warm-cool contrast, colour before value, opaque paints, long broad gestural strokes, bold outlines, stops earlier*
 - nastavitve: `COLOR_CHROMA_BOOST = 1.4`, `COLOR_MODULATION = 10.0`, `COLOR_LIGHTNESS_WEIGHT = (1.2, 1.0, 0.8)`, `COLOR_PREFER = ('opaque', 'opaque', 'glaze')`, `LEAF_TARGET_MM = 18.0`, `LEAF_WIDTH_MM = (6.0, 20.0)`, `LEAF_ASPECT = (3.0, 7.0)`, `LEAF_VEIN_VARIETY = 0.5`, `FLOW_MAX_LEN_MM = 130.0`, `FLOW_MAX_BEND_COS = 0.6`, `COLOR_FINISH_EDGES_WHERE = all`, `COLOR_EDGE_PASSES_MAX = 3`, `COLOR_EDGE_REAL_LINES = False`, `COLOR_STOP_GAIN = 0.4`
@@ -385,20 +385,20 @@ Izraz deluje v kateremkoli od štirih jezikov, z ali brez šumnikov.
 
 ## svetlostni ekrani
 
-- **SL:** svetlostni ekrani · ostri robovi spredaj
-- **EN:** light screens · crisp front edges
-- **DE:** scharfe Vorderkanten
-- **FR:** bords nets devant
+- **SL:** svetlostni ekrani
+- **EN:** light screens
+- **DE:** Lichtschirme
+- **FR:** écrans lumineux
 - *gramatika svetlostnih ekranov: oster je le rob sprednjega plana*
 - *only the front plane's edge is crisp*
 - nastavitve: `COLOR_SCREENS = True`
 
 ## žarišče na obrazu
 
-- **SL:** žarišče na obrazu · pogled na obraz
-- **EN:** focal point on the face · focus on the face
-- **DE:** Blick aufs Gesicht
-- **FR:** regard sur le visage
+- **SL:** žarišče na obrazu
+- **EN:** focal point on the face
+- **DE:** Brennpunkt auf dem Gesicht
+- **FR:** point focal sur le visage
 - *obraz in močni kontrasti štejejo več*
 - *the face and strong contrasts count more*
 - nastavitve: `COLOR_FOCUS_WEIGHT = (0.0, 2.0, 3.0)`
@@ -605,20 +605,20 @@ Izraz deluje v kateremkoli od štirih jezikov, z ali brez šumnikov.
 
 ## tutti frutti
 
-- **SL:** tutti frutti · naključne barve
-- **EN:** tutti frutti · random colours
-- **DE:** Tutti Frutti · zufällige Farben
-- **FR:** tutti frutti · couleurs au hasard
+- **SL:** tutti frutti
+- **EN:** tutti frutti
+- **DE:** Tutti Frutti
+- **FR:** tutti frutti
 - *risba: vsaka poteza dobi naključno barvo palete; stroj slika barvo za barvo, vmes umije čopič*
 - *a drawing: every stroke gets a random paint of the palette; painted colour by colour, the brush washed in between*
 - nastavitve: `RISBA_BARVANJE = tutti`
 
 ## barvna perspektiva
 
-- **SL:** barvna perspektiva · barvni prostor
-- **EN:** colour perspective · colour space
-- **DE:** Farbperspektive · Farbraum
-- **FR:** perspective chromatique · espace coloré
+- **SL:** barvna perspektiva
+- **EN:** colour perspective
+- **DE:** Farbperspektive
+- **FR:** perspective chromatique
 - *risba: prodorne barve (tople, temne) spredaj, umikajoče (hladne, svetle) zadaj - Itten, Leonardova modrikasta daljava*
 - *a drawing: advancing paints (warm, dark) near, receding ones (cold, light) far - Itten, Leonardo's bluish distance*
 - nastavitve: `RISBA_BARVANJE = prostor`
@@ -633,22 +633,22 @@ Izraz deluje v kateremkoli od štirih jezikov, z ali brez šumnikov.
 - *a drawing: the contours (the strongest strokes) in one paint, hatching and detail in its complement*
 - nastavitve: `RISBA_BARVANJE = komplement`
 
-## risba s pokrivnimi
+## risba s pokrivnimi barvami
 
-- **SL:** risba s pokrivnimi · s pokrivnimi · pokrivne barve
-- **EN:** drawing in opaque paints · opaque paints
-- **DE:** deckende Farben
-- **FR:** couleurs couvrantes
+- **SL:** risba s pokrivnimi barvami
+- **EN:** drawing in opaque paints
+- **DE:** Zeichnung mit Deckfarben
+- **FR:** dessin aux couleurs couvrantes
 - *risba iz pokrivnih barv (sprednja vrsta posodic)*
 - *a drawing from the opaque paints (front row of cups)*
 - nastavitve: `RISBA_VRSTA = opaque`
 
 ## risba z lazurami
 
-- **SL:** risba z lazurami · z lazurami · prozorne barve
-- **EN:** drawing in glazes · transparent paints
-- **DE:** lasierende Farben
-- **FR:** couleurs transparentes
+- **SL:** risba z lazurami
+- **EN:** drawing in glazes
+- **DE:** Zeichnung mit Lasuren
+- **FR:** dessin aux glacis
 - *risba iz prozornih barv, lazur (zadnja vrsta posodic)*
 - *a drawing from the glazes (back row of cups)*
 - nastavitve: `RISBA_VRSTA = transparent`
