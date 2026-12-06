@@ -134,11 +134,17 @@ def main():
         if minutes > 0:                # (2026-12-06) simpler for a time budget: the strong strokes, line weight by strength
             pic = RP.simplify(pic, os.path.splitext(pic)[0] + "_poenostavljena.png", minutes, depth)[0]
         extra = []
-        if arg(a, "--barvanje"):       # colour by the stroke's role: tutti (random), prostor (warm near, cold far), komplement
+        barvanje, vrsta = arg(a, "--barvanje"), arg(a, "--vrsta")
+        if nacin:                      # (2026-12-06) the dictionary's words hold for a drawing too: tutti frutti, barvna perspektiva ...
+            import settings as S
+            import slovar
+            slovar.apply(nacin, S)
+            barvanje = barvanje or getattr(S, "RISBA_BARVANJE", None)
+            vrsta = vrsta or getattr(S, "RISBA_VRSTA", None)
+        if barvanje:                   # colour by the stroke's role: tutti (random), prostor (warm near, cold far), komplement
             import risba_barve as RB
-            kind = arg(a, "--vrsta") or "opaque"
-            pic = RB.colour(pic, os.path.splitext(pic)[0] + "_" + arg(a, "--barvanje") + ".png", arg(a, "--barvanje"), kind,
-                            arg(a, "--barva"), depth)
+            kind = vrsta or "opaque"
+            pic = RB.colour(pic, os.path.splitext(pic)[0] + "_" + barvanje + ".png", barvanje, kind, arg(a, "--barva"), depth)
             extra = ["--cups", kind]
         elif arg(a, "--barva"):          # ONE paint chosen on the panel: the drawing takes that cup's colour, only that kind of cup
             pic, kind, name = recolour(pic, int(arg(a, "--barva")))

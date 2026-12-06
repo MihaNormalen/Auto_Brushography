@@ -247,6 +247,25 @@ E = [
      "far planes by their own form (sky by its clouds, hills down the slope)", False),
     ("far_flat", {"sl": ["zadaj vodoravno"], "en": ["far horizontal"], "de": ["hinten waagrecht"], "fr": ["le fond horizontal"]},
      {"FLOW_FAR_MODE": "horizontal"}, "daljni plani vodoravno", "far planes horizontal", False),
+    # (2026-12-06) a DRAWING in colour, stroke by stroke (risba_barve.py; eva_portret.py for a drawing in strokes)
+    ("drawing_tutti", {"sl": ["tutti frutti", "naključne barve"], "en": ["tutti frutti", "random colours"],
+                       "de": ["Tutti Frutti", "zufällige Farben"], "fr": ["tutti frutti", "couleurs au hasard"]},
+     {"RISBA_BARVANJE": "tutti"}, "risba: vsaka poteza dobi naključno barvo palete; stroj slika barvo za barvo, vmes umije čopič",
+     "a drawing: every stroke gets a random paint of the palette; painted colour by colour, the brush washed in between", True),
+    ("drawing_space", {"sl": ["barvna perspektiva", "barvni prostor"], "en": ["colour perspective", "colour space"],
+                       "de": ["Farbperspektive", "Farbraum"], "fr": ["perspective chromatique", "espace coloré"]},
+     {"RISBA_BARVANJE": "prostor"}, "risba: prodorne barve (tople, temne) spredaj, umikajoče (hladne, svetle) zadaj - Itten, Leonardova modrikasta daljava",
+     "a drawing: advancing paints (warm, dark) near, receding ones (cold, light) far - Itten, Leonardo's bluish distance", True),
+    ("drawing_complement", {"sl": ["komplementarna risba"], "en": ["complementary drawing"],
+                            "de": ["komplementäre Zeichnung"], "fr": ["dessin complémentaire"]},
+     {"RISBA_BARVANJE": "komplement"}, "risba: obrisi (najmočnejše poteze) v eni barvi, šrafura in detajl v komplementarni",
+     "a drawing: the contours (the strongest strokes) in one paint, hatching and detail in its complement", True),
+    ("drawing_opaque", {"sl": ["risba s pokrivnimi", "s pokrivnimi", "pokrivne barve"], "en": ["drawing in opaque paints", "opaque paints"],
+                        "de": ["deckende Farben"], "fr": ["couleurs couvrantes"]},
+     {"RISBA_VRSTA": "opaque"}, "risba iz pokrivnih barv (sprednja vrsta posodic)", "a drawing from the opaque paints (front row of cups)", True),
+    ("drawing_glazes", {"sl": ["risba z lazurami", "z lazurami", "prozorne barve"], "en": ["drawing in glazes", "transparent paints"],
+                        "de": ["lasierende Farben"], "fr": ["couleurs transparentes"]},
+     {"RISBA_VRSTA": "transparent"}, "risba iz prozornih barv, lazur (zadnja vrsta posodic)", "a drawing from the glazes (back row of cups)", True),
 ]
 
 

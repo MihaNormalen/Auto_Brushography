@@ -602,3 +602,53 @@ Izraz deluje v kateremkoli od štirih jezikov, z ali brez šumnikov.
 - *daljni plani vodoravno*
 - *far planes horizontal*
 - nastavitve: `FLOW_FAR_MODE = horizontal`
+
+## tutti frutti
+
+- **SL:** tutti frutti · naključne barve
+- **EN:** tutti frutti · random colours
+- **DE:** Tutti Frutti · zufällige Farben
+- **FR:** tutti frutti · couleurs au hasard
+- *risba: vsaka poteza dobi naključno barvo palete; stroj slika barvo za barvo, vmes umije čopič*
+- *a drawing: every stroke gets a random paint of the palette; painted colour by colour, the brush washed in between*
+- nastavitve: `RISBA_BARVANJE = tutti`
+
+## barvna perspektiva
+
+- **SL:** barvna perspektiva · barvni prostor
+- **EN:** colour perspective · colour space
+- **DE:** Farbperspektive · Farbraum
+- **FR:** perspective chromatique · espace coloré
+- *risba: prodorne barve (tople, temne) spredaj, umikajoče (hladne, svetle) zadaj - Itten, Leonardova modrikasta daljava*
+- *a drawing: advancing paints (warm, dark) near, receding ones (cold, light) far - Itten, Leonardo's bluish distance*
+- nastavitve: `RISBA_BARVANJE = prostor`
+
+## komplementarna risba
+
+- **SL:** komplementarna risba
+- **EN:** complementary drawing
+- **DE:** komplementäre Zeichnung
+- **FR:** dessin complémentaire
+- *risba: obrisi (najmočnejše poteze) v eni barvi, šrafura in detajl v komplementarni*
+- *a drawing: the contours (the strongest strokes) in one paint, hatching and detail in its complement*
+- nastavitve: `RISBA_BARVANJE = komplement`
+
+## risba s pokrivnimi
+
+- **SL:** risba s pokrivnimi · s pokrivnimi · pokrivne barve
+- **EN:** drawing in opaque paints · opaque paints
+- **DE:** deckende Farben
+- **FR:** couleurs couvrantes
+- *risba iz pokrivnih barv (sprednja vrsta posodic)*
+- *a drawing from the opaque paints (front row of cups)*
+- nastavitve: `RISBA_VRSTA = opaque`
+
+## risba z lazurami
+
+- **SL:** risba z lazurami · z lazurami · prozorne barve
+- **EN:** drawing in glazes · transparent paints
+- **DE:** lasierende Farben
+- **FR:** couleurs transparentes
+- *risba iz prozornih barv, lazur (zadnja vrsta posodic)*
+- *a drawing from the glazes (back row of cups)*
+- nastavitve: `RISBA_VRSTA = transparent`
