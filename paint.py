@@ -2745,6 +2745,14 @@ def run(img_path, cfg, out_gcode, frame=None, det=None):
             seen = scene["pools"]
             cfg["rinse"] = scene.get("rinse")
             cfg["cups"] = scene.get("cups")
+            try:                                                   # (2026-12-06) once per run: the blot pad is where the paper is
+                import rinse as RN
+                fixed_ = RN.fit_by_paper(frame, cal["H_inv"], cfg["rinse"])
+                if fixed_ is not cfg["rinse"]:
+                    cfg["rinse"] = scene["rinse"] = fixed_
+                    _json.dump(scene, open(SCENE_KEEP, "w"), indent=1)
+            except Exception as e_:
+                print(f"   (the rinse container's paper not checked: {e_})")
             print(f"dishes and rinse container: as found before the first pass ({SCENE_KEEP})")
         else:
             seen = PL.find_pools(frame, cal["H"], det["corners_px"] if det else None)
@@ -3683,6 +3691,7 @@ def _art_black(art_bgr, thr=140):
 
 
 LAST_GAP = None
+LAST_INK = 0          # (2026-12-06) the artwork's ink in the last repair photo, px: the repairs end by its share
 LAST_ART = None                                                  # where the artwork has colour in the last gap photo (camera pixels)
 
 
@@ -3775,7 +3784,7 @@ def keep_inside(pts, ws, dist, gx, gy, origin, res=RES):
 
 
 def gap_repair_gcode(frame, art, H, dip_blocks, cfg, extra_mm=0.0, persist=None):
-    global LAST_GAP
+    global LAST_GAP, LAST_INK
     """G-code for the EMPTY spots: where the artwork has colour and the photo shows none. Each colour is dipped into its own
     dish (the dip cycle of its own layer). Returns (lines, empty_pixels, {colour: pixels})."""
     global LAST_ART
@@ -3867,6 +3876,7 @@ def gap_repair_gcode(frame, art, H, dip_blocks, cfg, extra_mm=0.0, persist=None)
     missed = keep_l[ll]
     empty = empty | ((cv2.dilate(missed.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0) & ink_f)
     LAST_GAP = empty.copy()
+    LAST_INK = int(ink_f.sum())
     ahsv = cv2.cvtColor(art_r, cv2.COLOR_BGR2HSV)
     ys, xs = np.nonzero(empty)
     if xs.size == 0:
@@ -3882,6 +3892,14 @@ def gap_repair_gcode(frame, art, H, dip_blocks, cfg, extra_mm=0.0, persist=None)
         colour[_art_black(art_r)[ayi, axi]] = "black"
     if "black" in dip_blocks:
         lh.setdefault("black", None)                              # black has no hue: without this the repair paints no layer at all
+    # (2026-12-06) the cost of a colour: with several paints every repaired colour is a dip and a wash. A colour is repaired only
+    # where at least REPAIR_COLOUR_MIN_MM2 of it is missing - not one short stroke, a wash, the next colour (tutti frutti)
+    used_ = [c for c in set(colour) if c]
+    if len(used_) > 1:
+        min_px = float(getattr(S, "REPAIR_COLOUR_MIN_MM2", 10.0)) * px_per_mm * px_per_mm
+        for c in used_:
+            if (colour == c).sum() < min_px:
+                colour[colour == c] = ""
     mm = px_to_mm_array(H, np.c_[xs, ys])                         # the lens correction included (as the calibration)
     cd, cw = cfg["curve"][0], cfg["curve"][1]
     contact = float(cfg["z_paint"])
@@ -4162,7 +4180,16 @@ class Photos:
                 return
             label = "final" if k == 0 else f"after repair {k}"
             print(f"   {label}: {n_gap} empty pixels left (" + ", ".join(f"{v} {k}" for k, v in per.items()) + ")")
-            if k == passes or n_gap < done_px:
+            share = float(getattr(S, "REPAIR_DONE_SHARE", 0.03))       # (2026-12-06) done by SHARE of the artwork's ink, any size
+            if k == passes or n_gap < done_px or (LAST_INK and n_gap < share * LAST_INK):
+                if LAST_INK and n_gap >= done_px and k < passes:
+                    print(f"   done: {100.0 * n_gap / LAST_INK:.1f} % of the artwork's ink still light (under {100 * share:g} %)")
+                break
+            if not any((per or {}).values()):                          # every colour's gap too small to be worth a dip and a wash
+                print("   the gaps left are too small for a dip and a wash per colour: done")
+                break
+            if os.path.isfile(os.path.join(os.path.dirname(PAUSE_FILE), "FINISH")):    # the panel's 'finish the sheet'
+                print("   FINISH asked (ko/FINISH): no more repairs")
                 break
             if last is not None and n_gap > float(getattr(S, "REPAIR_MIN_PROGRESS", 0.75)) * last:
                 print("   no real progress: stopping the repairs here")

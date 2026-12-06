@@ -592,8 +592,11 @@ def stir_gcode(cs, cup, touch, p, z_dip, h, ft, dips_now=0):
         r = RN.load()
     except Exception:
         r = None
-    if r is not None:
+    rinse_kinds = tuple(_set("CUP_MIX_RINSE_KINDS", ("opaque",)))   # (2026-12-03, user: the ink does not build up in the brush -
+    if r is not None and cup.get("kind") in rinse_kinds:            # after stirring a transparent cup it drains and paints on)
         out += RN.gcode(r, touch, (float(p[0]), float(p[1])), ft)
+    elif r is not None:
+        out.append(f"; ({cup.get('kind')} paint: drained and wiped, no rinse after the stir - CUP_MIX_RINSE_KINDS)")
     else:
         out.append("; (no rinse container: the stir goes straight on to the dip)")
     out += [f"G0 Z{h['safe']:.3f} F3000", f"G0 X{p[0]:.3f} Y{p[1]:.3f} F{ft}",

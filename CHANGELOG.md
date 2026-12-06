@@ -2,6 +2,18 @@
 
 ## Colour painting, 2026-11-30 .. 12-01 (Mati in layers; the brushographer's words)
 
+- **2026-12-06: volume, one command.** Words "volumen" (`COLOR_VOLUME`) and "širina po planu" (`COLOR_LINE_WIDTH_BY_PLANE`):
+  make runs poteza_volumen.py once per picture on ComfyUI (DSINE normals, depth, Poteza2 + normal ControlNet) and uses it -
+  the flow turns round the form where the surface turns; the finish's lines are your Poteza2 drawing with volume (and widths
+  by depth planes) instead of TEED. eva_portret.py: EVA's portrait to make in one command. Underpaintings in one colour
+  (grisaille, verdaccio, brunaille), the CMYK method, basic defaults (inpainting and modulation off), stirring only the
+  opaque cups, the rinse container known by its blotting paper.
+- **2026-12-03: the parts before the end; over the skeleton.** When nothing helps the whole picture enough, each part
+  (the face whatever its size) is looked at on its own, most drifted first; the paint that lowers THAT part's mean error
+  most (at least `COLOR_PART_MIN_GAIN` 0.5) is painted, however small (sheet 16: the face got magenta, then yellow, before
+  'I think it is finished'). Over an underpainting: glazes everywhere, covering paints only where the sheet is darker than
+  the picture (a glaze cannot lighten). Lights in the nearest covering colour, the signature in the strongest contrast with
+  its corner. Enter in the short drying wait takes the photo at once. Dry-part thresholds 0.03 / 0.02.
 - **2026-12-02, evening: the underpainting as the skeleton** (user, sheet 16 went green on green). A covering paint goes only
   where its hue is the wanted complement (`COLOR_UNDERPAINT_HUE_DEG`, Itten), a neutral one only where the underpainting is
   grey or dark; big shapes first, then smaller (`COLOR_UNDERPAINT_SIZE_STEPS`, shares of the picture - any format); it lasts

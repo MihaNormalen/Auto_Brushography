@@ -52,3 +52,6 @@ start.bat
 
 # the dictionary page is generated (python slovar_html.py)
 slovar.html
+
+# private: the voice sample copied for domimik
+domimik/*.wav

@@ -171,6 +171,33 @@ def compute(picture, work_side=600, verbose=True):
     return ang, info
 
 
+def with_volume(a, picture):
+    """(2026-12-06, the word 'volumen') the flow turned round the form: where the surface turns (DSINE normals), the
+    strokes run across the turn - round the cheek, the shoulder, the stone - mixed in by COLOR_VOLUME_FLOW and by how
+    strongly the surface turns there. Flat parts keep the flow they had."""
+    try:
+        import settings as S
+        if not bool(getattr(S, "COLOR_VOLUME", False)) or a is None:
+            return a
+        import poteza_volumen as PV
+        out = PV.ensure(picture)
+        n = cv2.imread(os.path.join(out, "normale.png")) if out else None
+        if n is None:
+            return a
+        H, W = a.shape
+        n = cv2.resize(n, (W, H), interpolation=cv2.INTER_AREA)[..., ::-1].astype(np.float32) / 127.5 - 1.0
+        nx, ny = n[..., 0], -n[..., 1]                                # image y points down
+        th = np.arctan2(ny, nx) + np.pi / 2                          # across the slope: round the form
+        w = np.clip(2.0 * np.hypot(nx, ny), 0.0, 1.0) * float(getattr(S, "COLOR_VOLUME_FLOW", 0.6))
+        c = (1 - w) * np.cos(2 * a) + w * np.cos(2 * th)
+        s_ = (1 - w) * np.sin(2 * a) + w * np.sin(2 * th)
+        print(f"flow_field: round the form (volumen): mixed in on {100 * float((w > 0.2).mean()):.0f}% of the picture")
+        return (0.5 * np.arctan2(s_, c)).astype(a.dtype)
+    except Exception as e:
+        print(f"flow_field: no volume ({e})")
+        return a
+
+
 def get(picture, recompute=False):
     """The cached flow of a picture (ko/comfy/<name>_flow.npy), computed when missing. None if it cannot be made."""
     name = os.path.splitext(os.path.basename(picture))[0]
@@ -179,12 +206,12 @@ def get(picture, recompute=False):
         a = np.load(p)
         im = cv2.imread(picture)
         if im is not None and a.shape == im.shape[:2]:
-            return a
+            return with_volume(a, picture)
     try:
         a, _ = compute(picture)
         os.makedirs(COMFY, exist_ok=True)
         np.save(p, a)
-        return a
+        return with_volume(a, picture)
     except Exception as e:
         print(f"flow_field: not available for {name} ({e})")
         return None

@@ -301,8 +301,9 @@ def underpaint_target(target, mode):
     mL, ma, mb = (np.bincount(Sh.ravel(), weights=(v * ok).ravel(), minlength=n) / cnt for v in (L, a, b))
     C = np.hypot(ma, mb)
     Lu = np.clip(mL, float(setting("COLOR_UNDERPAINT_L_MIN", 30.0)), float(setting("COLOR_UNDERPAINT_L_MAX", 75.0)))
-    if mode == "tone":
-        hu, Cu = np.full(n, 60.0), np.full(n, 10.0)
+    if mode == "tone":                                            # (2026-12-06) one colour: grisaille / verdaccio / brunaille
+        th_, tc_ = tuple(setting("COLOR_UNDERPAINT_TONE", (60.0, 10.0)))
+        hu, Cu = np.full(n, float(th_)), np.full(n, float(tc_))
     else:
         hu = from_itten(to_itten((np.degrees(np.arctan2(mb, ma)) + 360.0) % 360.0) + 180.0)
         Cu = np.clip(float(setting("COLOR_UNDERPAINT_CHROMA", 0.7)) * C, 0.0, float(setting("COLOR_UNDERPAINT_CHROMA_MAX", 28.0)))
@@ -316,16 +317,57 @@ def underpaint_target(target, mode):
     return out
 
 
-def glazes_over_under(paints, state):
-    """(2026-12-02, user: "green on green, opaque on opaque - if it wants darker, a glaze or transparent black") OVER THE
-    UNDERPAINTING ONLY GLAZES: once the skeleton is painted, the colour passes are transparent (and the transparent white
-    for lighter), so the complement under them shows; covering paints come back only in the finish (the lights).
-    COLOR_OVER_UNDERPAINT_GLAZES_ONLY False = covering paints allowed (only preferred less)."""
-    if (setting("COLOR_UNDERPAINT", None) and not state.get("under_phase") and not state.get("finishing")
-            and bool(setting("COLOR_OVER_UNDERPAINT_GLAZES_ONLY", True))):
-        g = [p for p in paints if not is_white(p) or p == "white"]
-        return g or paints
-    return paints
+def part_pass(now, target, done, fac, paints, Hp, Wp, **kw):
+    """(2026-12-03, user: the face pale and the fence green at 'I think it is finished') THE PARTS BEFORE THE END: when nothing
+    helps the whole picture enough, every part (color_shapes parts; the face whatever its size) is looked at on its own, the
+    most drifted first; a pass INSIDE that part that brings the part's key (median colour) at least COLOR_KEY_MIN_GAIN nearer
+    the picture is painted, however small the part is. Only when no part gets better does the machine say it is finished."""
+    P_ = _CTX.get("parts")
+    if P_ is None or P_.shape != now.shape[:2] or not bool(setting("COLOR_PARTS_BEFORE_END", True)):
+        return None
+    import color_shapes as CS
+    lab_now = lab_array(now)
+    names = _CTX.get("names", {})
+    drift = sorted(CS.drifted(lab_now, target, P_, names), key=lambda t: -t[1])
+    chooser = choose_over_under if _CTX.get("had_under") else choose
+    for k_, dk, pm in drift:
+        e0 = float(np.linalg.norm(lab_now[pm] - target[pm], axis=1).mean())   # the part's mean error now
+        best, best_d = None, float(setting("COLOR_PART_MIN_GAIN", 0.5))
+        for p in paints:                                            # each paint on its own: the one that helps THIS part most
+            if any(e_[1] == p and e_[0].startswith(f"{names.get(int(k_), k_)}:") for e_ in _CTX.get("empty", set())):
+                continue                                            # it came out too small for the machine before
+            c = chooser(now, target, done, fac, [p], Hp, Wp, within=pm, stop_gain=0.0,
+                        min_share=float(setting("COLOR_PART_MIN_SHARE", 0.001)), **kw)   # a small part takes a small pass
+            if c is None:
+                continue
+            e1 = float(np.linalg.norm(lab_array(apply(now, c, fac)[pm]) - target[pm], axis=1).mean())
+            if e0 - e1 >= best_d:
+                best, best_d = c, e0 - e1
+                c["key"] = f"{names.get(int(k_), k_)}: mean dE {e0:.1f} -> {e1:.1f}"
+        if best is not None:
+            print(f"   THE PARTS BEFORE THE END: {best['key']} with {label_of(best['paint'])} on {100 * best['share']:.1f}% of the picture")
+            return best
+    return None
+
+
+def choose_over_under(now, target, done, fac, paints, Hp, Wp, within=None, **kw):
+    """(2026-12-03, user: "if it is too dark it lightens it, like everything else, until the values are right") OVER THE
+    UNDERPAINTING: glazes everywhere (darker, colour); covering paints only where the sheet is LIGHTER-WANTING - darker than
+    the picture by COLOR_OVER_UNDER_LIGHTEN_DL - a glaze cannot lighten. Not before or without an underpainting."""
+    if not (_CTX.get("had_under") and bool(setting("COLOR_OVER_UNDERPAINT_GLAZES_ONLY", True))):   # only a sheet WITH one
+        return choose(now, target, done, fac, paints, Hp, Wp, within=within, **kw)
+    gl = [p for p in paints if not is_white(p) or p == "white"]
+    cv = [p for p in paints if is_white(p) and p != "white"]
+    best = choose(now, target, done, fac, gl, Hp, Wp, within=within, **kw) if gl else None
+    if cv:
+        dark_ = (lab_array(now)[..., 0] < target[..., 0] - float(setting("COLOR_OVER_UNDER_LIGHTEN_DL", 4.0)))
+        if within is not None and within.shape == dark_.shape:
+            dark_ = dark_ & within
+        if dark_.any():
+            c2 = choose(now, target, done, fac, cv, Hp, Wp, within=dark_, **kw)
+            if c2 is not None and (best is None or c2["gain"] > best["gain"]):
+                best = c2
+    return best
 
 
 def choose_under(now, target, done, fac, paints, Hp, Wp, within=None, **kw):
@@ -346,6 +388,8 @@ def choose_under(now, target, done, fac, paints, Hp, Wp, within=None, **kw):
         print(f"      underpainting by size: shapes of {100 * steps_[k_]:g}% of the picture and more ({100 * big_.mean():.0f}% of it)")
     ht = to_itten((np.degrees(np.arctan2(bt, at)) + 360.0) % 360.0)
     lim = float(setting("COLOR_UNDERPAINT_HUE_DEG", 60.0))
+    if setting("COLOR_UNDERPAINT", None) == "tone":                 # a one-colour underpainting is about the VALUE: the paints
+        lim = float(setting("COLOR_UNDERPAINT_TONE_HUE_DEG", 90.0))   # near its hue may mix it (brown from yellow and magenta)
     best = None
     for p in paints:
         t_, r_ = fac[p]
@@ -2000,7 +2044,9 @@ def run_pass(i, plan, extra, first=False, last=False, info=None, tests=()):
     import cups as CUPS
     cup_ = cup_of(q["paint"])
     CUPS.STIR_NEXT.clear()
-    if cup_ and float(setting("CUP_MIX_S", 0.0) or 0.0) > 0:
+    stir_kind_ = cup_ is not None and (cup_.get("kind") in tuple(setting("CUP_MIX_KINDS", ("opaque",)))   # (2026-12-06, user)
+                                       or q["paint"].startswith("white"))   # transparent inks do not settle - only the opaque and white
+    if cup_ and stir_kind_ and float(setting("CUP_MIX_S", 0.0) or 0.0) > 0:
         # STIR BEFORE USE (Jani Pirnat's idea, the user's form): a cup not used for CUP_MIX_IDLE_MIN has settled
         used_ = (CUPS.load() or {}).get("used", {}).get(str(cup_["n"]))
         idle_ = (time.time() - float(used_)) / 60.0 if used_ else None
@@ -2011,6 +2057,11 @@ def run_pass(i, plan, extra, first=False, last=False, info=None, tests=()):
     PT.LAST_JOB_DONE = False
     try:
         PT.main(argv)
+    except SystemExit as e_:                                          # (2026-12-03) a pass too small for any stroke: skipped,
+        if "nothing to paint" in str(e_):                             # the run goes on (it stopped the whole run before)
+            print(f"   pass {i}: too small for any stroke on the machine - left out, the run goes on")
+            return "empty"
+        raise
     finally:
         PT.JOB_INFO, PT.TEST_STROKES = None, []
         CUPS.STIR_NEXT.clear()
@@ -2521,7 +2572,9 @@ def finish_pass(now, target, done, fac, paints, Hp, Wp, plan, eff, lw):
             if fo_ is not None and fo_.shape == need.shape:               # strong contrasts) - white spattered over the
                 need &= fo_ >= float(setting("COLOR_LIGHTS_FOCUS_MIN", 0.3))   # hills made them milky (test of 11-23)
             need = clean(need, Hp, Wp, 0.0, min_mm=float(setting("COLOR_FINISH_MIN_MM", 1.0)))
-            use = [p for p in paints if p.startswith("white")]
+            use = ([p for p in paints if is_white(p) and lum(np.asarray(fac[p][1], float) + 0.5 * np.asarray(fac[p][0], float))
+                    >= float(setting("COLOR_LIGHT_PAINT_LUM", 0.35))] if bool(setting("COLOR_LIGHTS_IN_COLOUR", True))
+                   else [p for p in paints if p.startswith("white")])   # (2026-12-02) lights in the nearest covering colour
         if not use or need.mean() < min_share:
             print(f"   finish: no {kind} pass needed ({100 * need.mean():.2f}% of the picture wants one)")
             continue
@@ -2533,7 +2586,7 @@ def finish_pass(now, target, done, fac, paints, Hp, Wp, plan, eff, lw):
         best_ = None
         if use:
             G_ = np.stack([d0 - wdist(lab_array(flat[mi] * fac[p][0] + fac[p][1]), tg[mi], lw) for p in use], 1)
-            per_ = kind == "edge" and bool(setting("COLOR_EDGE_PER_LINE_PAINT", True))
+            per_ = (kind == "edge" or (kind == "light" and bool(setting("COLOR_LIGHTS_IN_COLOUR", True)))) and bool(setting("COLOR_EDGE_PER_LINE_PAINT", True))
             arg_ = G_.argmax(1)
             for j_, p in enumerate(use):
                 own_ = (arg_ == j_) if per_ else np.ones(len(arg_), bool)
@@ -2607,6 +2660,10 @@ def paint(start, extra, dry_min):
             return underpaint_target(target_lab(cv2.imread(plan["image"]), dark_now, (Hw, Ww)), str(setting("COLOR_UNDERPAINT", "complement")))
         return harmony(plane_key(target_lab(target_image(plan, state), dark_now, (Hw, Ww)), _PLANES.get("L")))
     target = target_lab(target_image(plan, state), dark_now, (Hw, Ww))
+    only_ = setting("COLOR_ONLY_PAINTS", None)                    # (2026-12-06) a chosen set of paints (e.g. the CMYK method)
+    if only_:
+        paints = [p for p in paints if p in tuple(only_)] or paints
+        print(f"color_paint: ONLY THESE PAINTS (COLOR_ONLY_PAINTS): {', '.join(label_of(p) for p in paints)}")
     if bool(setting("COLOR_GLAZES_ONLY", False)):                 # (2026-12-01) watercolour: the paper is the white
         paints = [p for p in paints if not is_white(p) and p != "white"]
         print(f"color_paint: GLAZES ONLY (COLOR_GLAZES_ONLY, watercolour): {', '.join(paints)} - the paper is the white")
@@ -2651,6 +2708,7 @@ def paint(start, extra, dry_min):
                                    cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r0 + 1, 2 * r0 + 1))) > 0
     _CTX["focus"] = focus
     while True:
+        _CTX["had_under"] = any(x.get("under") for x in plan["passes"])   # (2026-12-06) this sheet HAS an underpainting
         fac = {p: coat_factor(p, state) for p in paints}
         rw_n = int(setting("COLOR_DARK_AFTER_WHITE", 3) or 0)        # the whites of the last passes: no dark glaze on them
         _CTX["recent_white"] = None
@@ -2662,6 +2720,7 @@ def paint(start, extra, dry_min):
         fill_c = None
         de_now = None
         nowait_c = None
+        go_now_ = False                                            # (2026-12-02) Enter in the short wait = the photo NOW
         v2 = (bool(setting("COLOR_DRY_V2", True)) and bool(setting("COLOR_NO_WAIT", True)) and ADAPTIVE and i > start
               and i >= 2 and bool(plan["passes"]) and not plan["passes"][-1].get("fill")
               and not state.get("signed") and not state.get("finishing"))
@@ -2675,8 +2734,9 @@ def paint(start, extra, dry_min):
             #     so the forecast meets the sheet
             wet0 = wet_now(plan, (Hw, Ww), keep_last=False)
             pv2_ = ([p for p in paints if PAINTS[p].get("kind") == "opaque" and not p.startswith("white")]   # (2026-12-02) the
-                    if state.get("under_phase") else glazes_over_under(paints, state))   # underpainting's own rules also while it dries
-            ch_ = choose_under if state.get("under_phase") else choose  # (2026-12-02) and its hue rule
+                    if state.get("under_phase") else paints)                    # underpainting's own rules also while it dries
+            ch_ = (choose_under if state.get("under_phase") else          # (2026-12-02) and its hue rule; over it (12-03)
+                   choose_over_under if (_CTX.get("had_under") and not state.get("finishing")) else choose)
             _CTX["under_done"] = sum(1 for x in plan["passes"] if x.get("under"))
             n_r = sum(1 for x in plan["passes"] if not x.get("fill"))
             t_all = all_dry_in(plan) or 0.0
@@ -2692,7 +2752,7 @@ def paint(start, extra, dry_min):
                 r_ = max(1, int(round(float(setting("COLOR_NO_WAIT_GAP_MM", 1.5)) / mm_px_)))
                 wet = cv2.dilate(wet0.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r_ + 1, 2 * r_ + 1))) > 0
                 kw_ = dict(stop_gain=float(setting("COLOR_NO_WAIT_STOP_GAIN", 0.10)),
-                           smooth=per_stage("COLOR_MASK_SMOOTH_MM", 4.0, n_r + 1), prefer=("glaze" if (setting("COLOR_UNDERPAINT", None) and not state.get("under_phase"))
+                           smooth=per_stage("COLOR_MASK_SMOOTH_MM", 4.0, n_r + 1), prefer=("glaze" if (_CTX.get("had_under") and not state.get("under_phase"))
                                    else per_stage("COLOR_PREFER", "glaze", n_r + 1)),
                            eff=efficiency(plan["passes"]), lw=float(per_stage("COLOR_LIGHTNESS_WEIGHT", 1.0, n_r + 1)), age=ag,
                            focus=focus, fw=float(per_stage("COLOR_FOCUS_WEIGHT", 0.0, n_r + 1)))
@@ -2733,6 +2793,7 @@ def paint(start, extra, dry_min):
                                 view.close()
                             if not enter_:
                                 continue
+                            go_now_ = True
                         else:
                             print(f"   {why_}: everything is dry in {t_all:.0f} min - waiting for it, then the photo")
             elif wet0.any() and chain >= chain_max:
@@ -2872,7 +2933,9 @@ def paint(start, extra, dry_min):
                           f"for a pass on the dry parts (Enter = the photo now)")
                     if not CC.wait_dry(t_next + 0.5, f"pass {i} (until the next part is dry)"):
                         continue
-                photo = dry_and_look(i, plan, dmin_) if i > start else look_at_sheet(i)
+                if go_now_:
+                    print("   you pressed Enter: the photo now (no more drying)")
+                photo = dry_and_look(i, plan, dmin_) if (i > start and not go_now_) else look_at_sheet(i)
                 print(f"\ncolor_paint: looking at the dry sheet before pass {i}")
                 now = sheet_now(photo, plan)
                 de_now = float(np.median(np.linalg.norm(lab_array(now) - target, axis=2)))
@@ -2974,7 +3037,7 @@ def paint(start, extra, dry_min):
         n_real = sum(1 for x in plan["passes"] if not x.get("fill"))  # passes so far, fill-ins not counted
         smooth = per_stage("COLOR_MASK_SMOOTH_MM", 4.0, n_real + 1)
         prefer = per_stage("COLOR_PREFER", "glaze", n_real + 1)
-        if setting("COLOR_UNDERPAINT", None) and not state.get("under_phase"):
+        if _CTX.get("had_under") and not state.get("under_phase"):
             prefer = "glaze"                                       # (2026-12-02, user) over the underpainting: glazes, so it shows
         eff = efficiency(plan["passes"])
         lw = float(per_stage("COLOR_LIGHTNESS_WEIGHT", 1.0, n_real + 1))
@@ -3030,7 +3093,7 @@ def paint(start, extra, dry_min):
             pf_ = int(state.get("phase_from", 0)) if layers_on(plan) else 0       # (2026-11-29) a layer is judged by its own passes
             stop, best, bi = stalled(plan["passes"][pf_:], de_now) if plan["passes"][pf_:] else (False, None, 0)
             bi += pf_
-            use = glazes_over_under(paints, state)                # (2026-12-02) over the underpainting: glazes only
+            use = paints
             if stop:                                                  # SOMETHING ELSE: the paints of the passes that did not
                 pat = int(setting("COLOR_STOP_PATIENCE", 3))          # help rest, the others get their turn (2026-11-17: the
                 rest = {x["paint"] for x in [x for x in plan["passes"] if not x.get("fill")][-pat:]}   # run ended at dE 24
@@ -3063,7 +3126,8 @@ def paint(start, extra, dry_min):
                     json.dump(state, open(STATE, "w"), indent=1)
             else:
                 cu_ = None
-            c = cu_ if cu_ is not None else None if n_real >= max_passes_ or not use else choose(now, target, done, fac, use, Hp, Wp, smooth=smooth,
+            ch2_ = choose_over_under if (_CTX.get("had_under") and not state.get("under_phase")) else choose
+            c = cu_ if cu_ is not None else None if n_real >= max_passes_ or not use else ch2_(now, target, done, fac, use, Hp, Wp, smooth=smooth,
                                                                      prefer=prefer, eff=eff, lw=lw, age=age, focus=focus, fw=fw,
                                                                      over_white=over_white)
             if c is not None and not stop and bool(setting("COLOR_TRY_UNUSED", True))                     and n_real + 1 >= int(setting("COLOR_TRY_UNUSED_FROM", 3))                     and len(state.get("tried", [])) < int(setting("COLOR_TRY_UNUSED_MAX", 2)):
@@ -3148,6 +3212,8 @@ def paint(start, extra, dry_min):
                 if c is not None and nxt_ == "fig":
                     print(f"   the figure's underlayer: {label_of(c['paint'])} over {100 * c['share']:.0f}% of the picture")
                 json.dump(state, open(STATE, "w"), indent=1)
+            if (c is None and i > 1 and not state.get("finishing") and not state.get("signed") and not state.get("under_phase")):
+                c = part_pass(now, target, done, fac, paints, Hp, Wp, smooth=smooth, prefer=prefer, eff=eff, lw=lw, age=age)
             # "I THINK IT IS FINISHED" (2026-11-25, user): before the finish the machine asks. No -> it looks again: whole
             # parts and shapes with looser limits and a few random guesses, COLOR_LOOK_AGAIN_PASSES passes, then asks again
             if c is None and not state.get("finishing") and not state.get("signed") and i > 1 and bool(setting("COLOR_ASK_END", False)):
@@ -3174,6 +3240,20 @@ def paint(start, extra, dry_min):
                                       and lum(fac[p][1] + 0.5 * fac[p][0]) < float(setting("COLOR_SIGN_MAX_LUM", 0.40))],   # paint: how dark
                                      key=lambda p: lum(fac[p][1] + 0.5 * fac[p][0]))   # it leaves a mid-light sheet
                 strong_ = [p for p in strong_ if p in paints]
+                if bool(setting("COLOR_SIGN_CONTRAST", True)):                # (2026-12-02) THE SIGNATURE IN CONTRAST with the
+                    cand_ = [p for p in paints if is_white(p)] or strong_      # sheet where it goes (the picture's bottom right)
+                    mm_s = (190.0 / max(Hp, Wp)) * Hp / Hw
+                    ins_, wid_ = float(setting("SIGN_INSET_MM", 5.0)) / mm_s, float(setting("SIGN_WIDTH_MM", 35.0)) / mm_s
+                    y0_, x0_ = max(0, int(Hw - ins_ - 0.45 * wid_)), max(0, int(Ww - ins_ - wid_))
+                    corner_ = now[y0_:max(y0_ + 1, int(Hw - ins_)), x0_:max(x0_ + 1, int(Ww - ins_))].reshape(-1, 3)
+                    sheet_ = np.median(corner_, axis=0) if bool(setting("SIGN_INSIDE", False)) and corner_.size else np.ones(3)
+                    L_sheet = float(lab_array(sheet_[None])[0][0])
+                    con_ = {p: abs(float(lab_array(np.clip(sheet_ * np.asarray(fac[p][0]) + np.asarray(fac[p][1]), 0, 1)[None])[0][0]) - L_sheet)
+                            for p in cand_}
+                    best_s = max(con_, key=con_.get)
+                    print(f"   the signature's corner on the sheet: L {L_sheet:.0f}; the strongest contrast: {label_of(best_s)} "
+                          f"(dL {con_[best_s]:.0f})")
+                    strong_ = [best_s]
                 if not strong_:                                           # (2026-12-01) glazes only: the darkest glaze signs
                     strong_ = sorted([p for p in paints if not p.startswith("white")
                                       and lum(fac[p][1] + 0.5 * fac[p][0]) < float(setting("COLOR_SIGN_MAX_LUM", 0.40))],
@@ -3228,7 +3308,14 @@ def paint(start, extra, dry_min):
         json.dump(state, open(STATE, "w"), indent=1)
         if memory_check(i):                                               # (2026-12-01) a fresh process before memory runs out
             break
-        run_pass(i, plan, extra, first=(i == start), last=last, info=job_info(i, plan, q, fac), tests=tests)
+        if run_pass(i, plan, extra, first=(i == start), last=last, info=job_info(i, plan, q, fac), tests=tests) == "empty":
+            plan["passes"].pop()                                          # (2026-12-03) nothing reached the paper: not a pass
+            json.dump(plan, open(PLAN, "w"), indent=1)
+            _CTX.setdefault("empty", set()).add((c.get("key") or "", c["paint"]))
+            if last:
+                print("   NOTE: the signature pass had no strokes of its own and was left out - the signature was NOT painted")
+                break
+            continue
         try:                                                              # (2026-11-29) for the age map: when it was painted
             plan["passes"][i - 1]["painted_at"] = time.time()
             json.dump(plan, open(PLAN, "w"), indent=1)

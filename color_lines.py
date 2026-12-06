@@ -112,6 +112,17 @@ def _line_map(image):
     if img is None:
         raise SystemExit(f"cannot read {image}")
     h, w = img.shape[:2]
+    if bool(setting("COLOR_VOLUME", False)):                     # (2026-12-06) the word 'volumen': your stroke with volume
+        try:
+            import poteza_volumen as PV
+            out = PV.ensure(image)
+            f = "sirina_v1.png" if bool(setting("COLOR_LINE_WIDTH_BY_PLANE", False)) else "poteza2_dsine.png"
+            dr = cv2.imread(os.path.join(out, f), 0) if out else None
+            if dr is not None:
+                print(f"color_lines: the lines from the drawing with volume ({f})")
+                return (1.0 - cv2.resize(dr, (w, h), interpolation=cv2.INTER_AREA).astype(np.float32) / 255.0).clip(0, 1)
+        except Exception as e:
+            print(f"color_lines: no drawing with volume ({e}) - TEED")
     p = teed_path(image)
     if str(setting("COLOR_LINES_SOURCE", "teed")).lower() == "teed":
         if not (os.path.isfile(p) and os.path.getmtime(p) >= os.path.getmtime(image)):
@@ -131,6 +142,8 @@ def lines_on_grid(image, shape_hw, mm_px):
     m = cv2.resize(line_map(image), (W, H), interpolation=cv2.INTER_AREA) > 0.2
     w_mm = float(setting("COLOR_EDGE_LINE_MM", 1.2))
     r = int(round(max(0.0, w_mm / 2.0 - mm_px / 2.0) / mm_px))
+    if bool(setting("COLOR_VOLUME", False)) and bool(setting("COLOR_LINE_WIDTH_BY_PLANE", False)):
+        r = 0                                                    # the widths by plane are already drawn: kept as they are
     if r >= 1:
         m = cv2.dilate(m.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r + 1, 2 * r + 1))) > 0
     if IRISES:                                                   # a dab in every iris (paint.py paints a small shape as a dab)

@@ -228,6 +228,87 @@ def detect(frame, H, H_inv, paper_poly_px=None, debug_png=None, prior=None):
     return r
 
 
+_END_CHECKED = []      # the blot end is looked at once per run (the container does not turn round during a run)
+
+
+def fit_by_paper(frame, H_inv, r, refit=False):
+    """(2026-12-06, user: the brush blotted beside the paper; the camera found no box because the rinse water was dark)
+    THE CONTAINER FROM ITS PAPER: along the container's axis the camera looks for the one LIGHT, COLOURLESS run of about
+    RINSE_DRY_INSIDE_MM - the blot paper. Its middle is the blot pad; the slot lies on the other side at the container's
+    known measures (RINSE_WALL_MM, RINSE_BOX_MM, RINSE_END_MARGIN_MM). Dark or light water does not matter. Once per run.
+    -> the container refitted (and saved), or as it was when no paper is found."""
+    if (_END_CHECKED and not refit) or frame is None or H_inv is None or not r or not bool(_set("RINSE_BLOT_BY_PAPER", True)):
+        return r
+    _END_CHECKED.append(1)
+    import cv2
+    import numpy as np
+    import vision as V
+    hsv = cv2.cvtColor(frame, cv2.COLOR_BGR2HSV).astype(np.float32)
+    s0, s1 = np.array(r["slot"][0], float), np.array(r["slot"][1], float)
+    u = (s1 - s0) / (np.linalg.norm(s1 - s0) or 1.0)
+    n = np.array([-u[1], u[0]])
+    a, b, _ = footprint(r, 0.0)
+    A = np.array(a, float)
+    L = float(np.dot(np.array(b, float) - A, u))
+    ts = np.arange(-15.0, L + 15.0, 1.0)                              # only along the container itself (not the painting)
+
+    def score(p):
+        pts = [p + n * dn for dn in (-4.0, 0.0, 4.0)]
+        px = V.mm_to_px_array(H_inv, pts)
+        v = [hsv[int(y), int(x)] for x, y in px if 0 <= int(y) < hsv.shape[0] and 0 <= int(x) < hsv.shape[1]]
+        return float(np.mean([c[2] - 1.5 * c[1] for c in v])) if v else -999.0
+    sc = np.array([score(A + u * t) for t in ts])
+    sc = np.convolve(sc, np.ones(5) / 5.0, mode="same")
+    top = float(sc.max())
+    on = sc > top - float(_set("RINSE_PAPER_MARGIN", 15.0)) * 2.0
+    runs, k = [], 0
+    while k < len(on):                                               # the light runs along the axis
+        if on[k]:
+            j = k
+            while j < len(on) and on[j]:
+                j += 1
+            runs.append((k, j))
+            k = j
+        else:
+            k += 1
+    dry = float(_set("RINSE_DRY_INSIDE_MM", 30.0))
+    runs = [(i, j) for i, j in runs if 0.5 * dry <= (j - i) <= 1.6 * dry]
+    if not runs:
+        print("rinse container: no blot paper seen along it - the saved place is used")
+        return r
+    i, j = max(runs, key=lambda q: sc[q[0]:q[1]].mean())
+    tc = float(ts[(i + j) // 2])                                     # the paper's middle along the axis
+    mid_slot = float(np.dot((s0 + s1) / 2.0 - A, u))
+    side = 1.0 if mid_slot > tc else -1.0                            # the slot lies towards the rest of the container
+    wall = float(_set("RINSE_WALL_MM", 2.0))
+    box_l = float(tuple(_set("RINSE_BOX_MM", (180.0, 20.0, 29.0)))[0])
+    margin = float(_set("RINSE_END_MARGIN_MM", 15.0))
+    slot_in = box_l - 3 * wall - dry                                 # end walls and the divider
+    t0 = tc + side * (dry / 2.0 + wall + margin)
+    t1 = tc + side * (dry / 2.0 + wall + slot_in - margin)
+    P = lambda t: [round(float(c), 2) for c in (A + u * t)]
+    new = dict(r)
+    new["blot"], new["slot"] = P(tc), [P(t0), P(t1)]
+    moved = math.dist(new["blot"], r["blot"])
+    tol = float(_set("RINSE_CHECK_MM", 10.0))
+    if moved <= tol:                                                 # (2026-12-06, user) it KNOWS where it is: only checked
+        print(f"rinse container: the blot paper is where it is saved (within {moved:.1f} mm, RINSE_CHECK_MM {tol:g})")
+        return r
+    if not refit:
+        print(f"\n   *** rinse container: the blot PAPER looks {moved:.0f} mm away from the saved blot pad. The saved place is KEPT "
+              f"(it may be a misreading). If the container really moved, run  python rinse.py fit  (with the camera free) ***\n")
+        return r
+    print(f"\n   *** rinse container: the blot PAPER is {moved:.0f} mm from the saved blot pad - the container is refitted to "
+          f"its paper (blot X {new['blot'][0]:.1f} Y {new['blot'][1]:.1f}) and saved (RINSE_BLOT_BY_PAPER) ***\n")
+    new["source"] = "camera (fitted to the blot paper)"
+    try:
+        import json
+        json.dump(new, open(os.path.join(HERE, str(_set("RINSE_FILE", "rinse.json"))), "w"), indent=1)
+    except Exception as e:
+        print(f"   (not saved: {e})")
+    return new
+
+
 def choose(frame, H, H_inv, paper_poly_px, saved):
     """For a job: the container where the camera sees it now. A hand calibration (python rinse.py calibrate) is kept, but a
     warning is printed when the camera puts the container somewhere else; without the camera the saved one is used."""
@@ -247,7 +328,7 @@ def choose(frame, H, H_inv, paper_poly_px, saved):
         d = max(math.dist(seen["slot"][0], saved["slot"][0]), math.dist(seen["slot"][1], saved["slot"][1]))
         if d <= float(_set("RINSE_LOCK_MM", 5.0)):
             print(f"rinse container: in its saved place (the camera reads it {d:.1f} mm from there; RINSE_LOCK_MM)")
-            return saved
+            return fit_by_paper(frame, H_inv, saved)
         # THE SAME BOX READ THE OTHER WAY ROUND (2026-11-21: with the new camera view the camera put the blot pad at the wrong
         # end - the brush scrubbed into the divider): compare the box's two outer ends, whichever part is where
         def ends(r):
@@ -258,8 +339,8 @@ def choose(frame, H, H_inv, paper_poly_px, saved):
         d_box = max(math.dist(ea[0], eb[0]), math.dist(ea[1], eb[1]))
         if d_box <= float(_set("RINSE_LOCK_MM", 5.0)):
             print(f"\n   *** rinse container: in its saved place, but the camera read it TURNED ROUND (blot pad at the other end). "
-                  f"The saved positions are kept (rinse.json). Look at rinse_detect.png. ***\n")
-            return saved
+                  f"The paper decides which end is the blot pad. Look at rinse_detect.png. ***\n")
+            return fit_by_paper(frame, H_inv, saved)
         print(f"rinse container: MOVED by {d:.0f} mm, the new place is used")
     if seen:
         print(f"rinse container found by the camera: slot X {seen['slot'][0][0]:.1f} Y {seen['slot'][0][1]:.1f} -> "
@@ -528,6 +609,46 @@ def show(r=None):
     print(f"   all heights follow the brush: the job adds (its measured touch - {r['touch_z']:.2f})")
 
 
+def fit_now():
+    """python rinse.py fit - fit the saved container to its blot paper as the camera sees it now (and save it)."""
+    import vision as V
+    cal = V.load_calibration()
+    cap = V.open_camera()
+    try:
+        ok, fr = cap.read()
+        for _ in range(5):
+            ok, fr = cap.read()
+    finally:
+        cap.release()
+    r = load()
+    if r is None or not ok:
+        sys.exit("no rinse.json or no camera picture")
+    fit_by_paper(fr, cal["H_inv"], r, refit=True)
+
+
+def flip():
+    """(2026-12-06, user: the brush blotted at the wrong end) THE SAVED CONTAINER TURNED END FOR END: the slot and the blot pad
+    swap ends inside the same box (the camera sometimes reads the box the other way round). rinse.json is kept as
+    rinse_before_flip.json.    python rinse.py flip"""
+    import json, shutil
+    r = load()
+    if r is None:
+        sys.exit("no rinse.json")
+    a, b, _ = footprint(r, 0.0)
+    cx, cy = (a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0
+    m = lambda p: [round(2 * cx - p[0], 2), round(2 * cy - p[1], 2)]
+    f = os.path.join(HERE, str(_set("RINSE_FILE", "rinse.json")))
+    shutil.copyfile(f, os.path.join(HERE, "rinse_before_flip.json"))
+    r2 = dict(r)
+    r2["slot"] = [m(r["slot"][1]), m(r["slot"][0])]       # the slot starts at the blot end
+    r2["slot_z"] = list(reversed(r.get("slot_z", [0, 0])))
+    r2["blot"] = m(r["blot"])
+    r2["source"] = "flipped by hand (python rinse.py flip)"
+    json.dump(r2, open(f, "w"), indent=1)
+    print(f"blot pad was X {r['blot'][0]:.1f} Y {r['blot'][1]:.1f}, now X {r2['blot'][0]:.1f} Y {r2['blot'][1]:.1f}; "
+          f"slot now from Y {r2['slot'][0][1]:.1f} to {r2['slot'][1][1]:.1f}. The old one: rinse_before_flip.json")
+
+
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else "show"
     if cmd == "detect" and len(sys.argv) > 2:                           # python rinse.py detect saved_picture.png
@@ -539,4 +660,4 @@ if __name__ == "__main__":
         r = detect(fr, cal["H"], cal["H_inv"], (det or {}).get("corners_px"), debug_png=os.path.join(HERE, "rinse_detect.png"), prior=load())
         show(r) if r else None
     else:
-        {"calibrate": calibrate, "test": test, "show": show, "detect": detect_now}.get(cmd, show)()
+        {"calibrate": calibrate, "test": test, "show": show, "detect": detect_now, "flip": flip, "fit": fit_now}.get(cmd, show)()

@@ -151,7 +151,7 @@ COLOR_STAGE_DE = (None, 30.0, 25.0)  # (2026-11-18) ... and a stage only once th
 COLOR_FOCUS_WEIGHT = (0.0, 1.0, 2.0)  # (Butina) per stage: the faces (found in the picture) and strong contrasts count 1 + this when ranking
 COLOR_CRISP_EDGES = True   # (Butina) near the picture's sharp light-dark breaks a pass follows the wanted spots exactly (not the smoothed outline)
 COLOR_EDGE_DL = 8.0        # ... a break = the lightness changes by more than this per mm
-COLOR_MODULATION = 5.0     # (Butina, Cezanne's modulation) the lights this much warmer, the shadows this much cooler (Lab units at the
+COLOR_MODULATION = 0.0     # (Butina, Cezanne's modulation) the lights this much warmer, the shadows this much cooler (Lab units at the
                            # ends of the picture's lightness range; the paper stays white); 0 = the photo's own colours
 COLOR_TRY_UNUSED = True    # a paint not used lately (never, or not in the last COLOR_TRY_AGAIN_AFTER passes; not a white) gets a pass where it promises most, when that is at least
 COLOR_TRY_UNUSED_SHARE = 0.25  # ... this share of the best pass's promise - its own pass then shows what it really does
@@ -189,8 +189,11 @@ COLOR_WHITE_LIFT_DL = 3.0  # ... colour (run G: milky); ... at least this much d
 # smoothed INSIDE each plane (nothing filled across a plane border), by its own amount, and kept sharp along depth breaks.
 VOICE_ON = True            # (2026-11-22) voice.py: the Čopičograf speaks on the speakers (edge-tts, online); False = only printed
 VOICE = "en-US-AndrewNeural"  # ... the voice (warm, conversational, male); Slovene: "sl-SI-RokNeural" with VOICE_LANG "sl"
-VOICE_MIC = "USB Audio"    # voice_lab.py: the microphone (a part of its name: "USB Audio", "T89", "JBL"; None = Windows' default).
+VOICE_MIC = "JBL"           # voice_lab.py: the microphone (a part of its name: "USB Audio", "T89", "JBL"; None = Windows' default).
                            # A Bluetooth headset's mic is 8 kHz phone sound: fine to talk, poor for training the voice
+VOICE_SPEECH_MIN = 0.003   # (2026-12-06) speech is louder than this (a whisper on Bluetooth is ~0.005)
+VOICE_SPEECH_FACTOR = 2.5  # ... and this many times the room noise
+VOICE_BEAM = 1             # Whisper: 1 = fastest (short answers), 3 = more careful
 VOICE_WHISPER = "small"    # ... speech to text on this computer: "small" (fast) or "medium" (better Slovene, slower)
 VOICE_HEAR_LANGS = ("sl", "en")  # ... the languages it listens for
 TALK_BRAIN = "ollama"      # talk.py: "ollama" = local, on the studio computer (no key, no cost); "claude" = Claude API (key)
@@ -382,6 +385,10 @@ CUP_REFIT_MM = 6.0         #   holder middles to the rims seen now, searching th
 CUP_REFIT_KEEP_MM = 0.7    #   from the saved ones by more than this (and the rims are clear: score over CUP_REFIT_MIN_SCORE)
 CUP_REFIT_MIN_SCORE = 0.2
 CUP_MIX_DRAIN_MS = 2500    # (2026-11-29, user) after the stir: a pause over the paint, then the wipe on the rim, before the rinse
+CUP_MIX_RINSE_KINDS = ("opaque",)  # (2026-12-03, user) after the stir the brush is rinsed only for these cups (thick gouache);
+                                   #   a transparent (ink) cup: drained and wiped, then it paints on. ("opaque", "transparent") = as before
+CUP_MIX_KINDS = ("opaque",)        # (2026-12-06, user) which cups are STIRRED before use: the opaque ones; of the transparent ones
+                                   #   only the white (the inks do not settle). ("opaque", "transparent") = all, as before
 CUP_EMPTY_DE = 12.0        # a cup looking at least this different (Lab) from the picture of the empty cups holds paint
 CUP_DIP_START_MM = 3.0    # the first dip in a cup goes this far over its floor ...
 CUP_DIP_STEP_MM = 0.05     # ... every later dip this much lower (the paint level sinks as it is used; counted per cup, also over
@@ -556,7 +563,8 @@ TIMELAPSE_FPS = 15             # video speed: 15 frames per second -> every 2 s 
 TIMELAPSE_MIN_CHANGE = 0.4     # frames that hardly differ from the last one (drying, waiting) are left out; 0 = keep every frame
 PHOTO_EVERY_DIPS = 0           # 0 = no photo every few dips (start and final photos still taken)
 REPAIR_AT_END = True      # repair the white spots after drying (False = the job ends with the final photo)
-DRY_WAIT_MIN = 1         # wait before every photo that gets judged or repaired
+DRY_WAIT_MIN = 0.25      # wait before every photo that gets judged or repaired (2026-12-03, user: was 1 min; the photo only finds where
+                         #   the paint landed, wet paint shows well - the colour is measured later, dry)
 DRY_EXTEND_MIN = 5.0     # the drying countdown between colour passes: + (or P) adds this many minutes, - takes them off, Enter goes on now
 COLOR_DRY_MIN_OPAQUE = 40.0  # (2026-11-23) after a covering paint (gouache: opaque colours, whites) at least this many minutes
 COLOR_DRY_MIN = 25.0     # color_paint: minutes of drying between passes (python color_paint.py ... --dry N for one run). 2026-11-16: humid days
@@ -775,7 +783,7 @@ COLOR_PROTECT_MIN_MM = 4.0
 FLOW_DEPTH_SIZE = False  # (2026-11-30, user: thin hatching far away - width as broad as possible; was True)
 #     # (2026-11-29) SPATIAL KEY: leaves smaller the farther the plane (depth beside the pass picture)
 FLOW_DEPTH_FAR = 0.6       #   the farthest plane's leaves are this share of the near ones
-COLOR_NO_WAIT_MIN_GAIN = 0.05  # (2026-11-30 later: 0.10 -> 0.05)
+COLOR_NO_WAIT_MIN_GAIN = 0.02  # (2026-12-03, user: "there is always enough dry surface, time is money": 0.05 -> 0.02)
 #  # (2026-11-30, user: it waited with 80 % of the sheet dry) a pass on the dry parts goes on at once when it
                                #   brings at least this much by itself (dE, the whole picture), not only COLOR_NO_WAIT_SHARE of the best
 
@@ -788,7 +796,7 @@ COLOR_PREVIEW_STROKES = True       # the live preview of a colour pass: the plan
 COLOR_SHAPE_PATCH_MIN_MM2 = 30.0   # (2026-11-30 night) in shapes not painted whole: the wanted part stays when at least this big
 COLOR_PATCH_MAX_SHAPE_SHARE = 0.02 # (2026-12-02, user) a shape bigger than this share of the picture is painted WHOLE or not at all
                                    #   front); patches only in smaller shapes = the details. 0 = patches everywhere (as before)
-COLOR_NO_WAIT_STOP_GAIN = 0.10     # (2026-11-30 night) while the last pass dries, a pass on the dry parts needs only this promise
+COLOR_NO_WAIT_STOP_GAIN = 0.03     # (2026-11-30 night) while the last pass dries, a pass on the dry parts needs only this promise
                                    #   (not COLOR_STOP_GAIN, which still decides when the picture is done)
 
 # (2026-11-30 night, Muhovič: PROSTORSKI KLJUČI) - also by words: python color_paint.py paint N --nacin "okrepi plane, risba spredaj"
@@ -804,13 +812,13 @@ COLOR_EDGE_VALLEY_MM = 3.0         #   ... a line narrower than this (the black-
 COLOR_EDGE_VALLEY_DL = 4.0         #   ... and at least this much darker than both sides (Lab L)
 COLOR_EDGE_PER_LINE_PAINT = True   # each line in the paint that suits it best (not one paint for all the lines of a pass)
 COLOR_EDGE_PASSES_MAX = 2          # (was 4)
-COLOR_LIGHT_PASSES_MAX = 1         # (was 3)
+COLOR_LIGHT_PASSES_MAX = 2         # (was 3)
 COLOR_FINISH_EDGES_WHERE = "near"  # "drawing in front" by default (was "all"); the word "risba povsod" brings back everywhere
 COLOR_FINISH_DRY_MIN = 3.0         # thin finishing lines dry this many minutes, then the camera checks
 SIGN_STRONG_PAINTS = None          # the signature's paints; None = the opaque ones darkest over a mid-light sheet, darkest first
 COLOR_SIGN_MAX_LUM = 0.40         #   ... one coat over a mid-light sheet must be darker than this
 COLOR_KEEPER = True                # the keeper of relations prints after every photo (ko/cp_keeper.txt); it does not steer yet
-COLOR_LAYER_INPAINT = True         # (2026-12-01) layers: the background layer towards the inpainted background (True) or only round
+COLOR_LAYER_INPAINT = False        # (2026-12-01) layers: the background layer towards the inpainted background (True) or only round
                                    #   the figure, the paper under it waiting for the figure's layer (False). Words: z / brez vslikavanja
 COLOR_WET_IN_WET = False           # (2026-12-01) wet in wet: the next pass may go into the wet paint on purpose ("mokro v mokro")
 COLOR_CHROMA_BOOST = 1.0           # (2026-12-01) the target's colours this many times stronger (ekspresivno: 1.4); 1 = as the template
@@ -842,6 +850,34 @@ COLOR_UNDERPAINT_CHROMA = 0.7      # ... the complement muted: this share of the
 COLOR_UNDERPAINT_CHROMA_MAX = 28.0
 COLOR_UNDERPAINT_SMOOTH_MM = 6.0   # ... broad areas
 COLOR_UNDERPAINT_HUE_DEG = 60.0    # (2026-12-02) a covering paint goes only where its hue is within this of the wanted complement (Itten)
+COLOR_UNDERPAINT_TONE = (60.0, 10.0)  # (2026-12-06) the colour of a "tone" underpainting: (Lab hue, chroma) - grisaille (0, 0),
+                                   #   verdaccio (130, 12), brunaille (55, 18); the default a warm earth
+COLOR_UNDERPAINT_TONE_HUE_DEG = 90.0  # ... its paints may lie this far from its hue on Itten's circle (it is about the value)
+COLOR_VOLUME = False               # (2026-12-06, word "volumen") strokes round the form by the DSINE normals; the finish's drawing = your
+                                   #   Poteza2 with volume (poteza_volumen.py, made once per picture on ComfyUI) instead of TEED
+COLOR_VOLUME_STRENGTH = 0.45       # ... the normal ControlNet's strength (0.3 more of your stroke, 0.6 more modelling)
+COLOR_VOLUME_FLOW = 0.6            # ... how much the direction round the form is mixed into the flow where the surface turns
+COLOR_VOLUME_PROMPT = ""           # ... words added to the Poteza2 prompt
+COLOR_LINE_WIDTH_BY_PLANE = False  # (word "širina po planu") the drawing's lines bold in front, thin behind (by depth planes)
 COLOR_UNDERPAINT_SIZE_STEPS = (0.04, 0.01, 0.0)  # (2026-12-02, user) big shapes first: the underpainting passes go on shapes of at least
 COLOR_UNDERPAINT_PER_SIZE = 2      #   4 % of the picture, then 1 %, then all - this many passes per size (shares: the same on any format)
                                    #   the dry parts takes only shapes it can paint whole (direction, shape, the value of the whole figure)
+
+# (2026-12-06) EVA talks: a LOCAL language model (Ollama) on domimik, with eva_znanje.py (theory, Leonardo, foundational works)
+LLM_URL = "http://100.115.80.121:11434"
+LLM_MODEL = "qwen2.5:7b"
+
+
+# =====================================================================================================
+# (2026-12-06) ONE PROGRAM, SEVERAL MACHINES: the machine's own numbers in machines/<name>.py override the ones above.
+# Choose it with the file ko/STROJ (one word, e.g. "mini") or the environment variable BRUSOGRAF_STROJ. None = this
+# brushograph (Lerdge K). machines/mini.py = the openBrushograph / mini_brushograph (ESP32 + FluidNC).
+import os as _os
+_dir = _os.path.dirname(_os.path.abspath(__file__))
+_f = _os.path.join(_dir, "ko", "STROJ")
+STROJ = _os.environ.get("BRUSOGRAF_STROJ") or (open(_f, encoding="utf-8").read().strip() if _os.path.isfile(_f) else None)
+FIRMWARE = "marlin"          # the G-code dialect: "marlin" (Lerdge K) or "fluidnc" (ESP32, GRBL-like); a profile sets it
+if STROJ:
+    _p = _os.path.join(_dir, "machines", STROJ + ".py")
+    exec(compile(open(_p, encoding="utf-8").read(), _p, "exec"))
+    print(f"(machine profile: {STROJ} - {_p})")

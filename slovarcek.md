@@ -253,25 +253,65 @@ Izraz deluje v kateremkoli od štirih jezikov, z ali brez šumnikov.
 - *alla prima (Muhovič): directly on an un-underpainted ground, without drawing and glazes - opaque paints, no layers or underpainting, wet in wet*
 - nastavitve: `COLOR_PREFER = ('opaque', 'opaque', 'opaque')`, `COLOR_UNDERPAINT = None`, `COLOR_EDGE_PASSES_MAX = 0`, `COLOR_WET_IN_WET = True`, `COLOR_AVOID_WET = False`, `COLOR_LAYERS = False`, `COLOR_NO_WAIT_CHAIN = 4`, `COLOR_WET_MAX_SHARE = 1.0`
 
-## podslikava v tonu  *(še ni v stroju)*
+## podslikava v tonu
 
 - **SL:** podslikava v tonu · tonska podslikava
 - **EN:** toned ground · imprimatura
 - **DE:** getönter Grund · Imprimitur
 - **FR:** fond teinté · imprimature
-- *pred prvim nanosom en ali dva prosojna nanosa srednjega tona čez vse razen luči: slika dobi vrednost, deli se povežejo*
-- *before the first pass one or two transparent mid-tone glazes over all but the lights: the picture gets its value, the parts join*
-- nastavitve: `COLOR_UNDERPAINT = tone`
+- *pod vsako obliko njena srednja vrednost v enem toplem zemeljskem tonu (imprimatura), razen luči: slika dobi vrednost, deli se povežejo*
+- *under every shape its middle value in one warm earth tone (imprimatura), but for the lights: the picture gets its value, the parts join*
+- nastavitve: `COLOR_UNDERPAINT = tone`, `COLOR_LAYER_INPAINT = False`
 
-## komplementarna podslikava  *(še ni v stroju)*
+## metoda cmyk
+
+- **SL:** metoda cmyk · cmyk · procesne barve
+- **EN:** cmyk method · cmyk · process colours
+- **DE:** CMYK-Methode · CMYK · Prozessfarben
+- **FR:** méthode cmjn · cmjn · couleurs primaires d'impression
+- *metoda CMYK: le štiri prozorne procesne barve - cian (modro zelena 803), magenta, rumena in črna - plast čez plast kot pri tisku; brez belih in kritnih, papir je bela*
+- *the CMYK method: only the four transparent process colours - cyan (blue-green 803), magenta, yellow and black - layer over layer as in printing; no whites or opaque paints, the paper is the white*
+- nastavitve: `COLOR_ONLY_PAINTS = ('green', 'red', 'orange', 'black')`, `COLOR_GLAZES_ONLY = True`, `COLOR_PREFER = ('glaze', 'glaze', 'glaze')`
+
+## grizaj
+
+- **SL:** grizaj · grisaille · siva podslikava
+- **EN:** grisaille · grey underpainting
+- **DE:** Grisaille · graue Untermalung
+- **FR:** grisaille · sous-couche grise
+- *grisaille: tonska podslikava v sivi - vsaka oblika svoja srednja vrednost, brez barve; nato lazure čez*
+- *grisaille: a tonal underpainting in grey - every shape its middle value, no colour; then glazes over it*
+- nastavitve: `COLOR_UNDERPAINT = tone`, `COLOR_UNDERPAINT_TONE = (0.0, 0.0)`, `COLOR_LAYER_INPAINT = False`
+
+## verdaccio
+
+- **SL:** verdaccio · zelena podslikava
+- **EN:** verdaccio · green underpainting
+- **DE:** Verdaccio · grüne Untermalung
+- **FR:** verdaccio · sous-couche verte
+- *verdaccio: tonska podslikava v zelenkasto sivi (stara podslikava za kožo - toplo čez hladno-zeleno)*
+- *verdaccio: a tonal underpainting in green-grey (the old underpainting for skin - warm over cool green)*
+- nastavitve: `COLOR_UNDERPAINT = tone`, `COLOR_UNDERPAINT_TONE = (130.0, 12.0)`, `COLOR_LAYER_INPAINT = False`
+
+## brunaille
+
+- **SL:** brunaille · rjava podslikava
+- **EN:** brunaille · brown underpainting
+- **DE:** Brunaille · braune Untermalung
+- **FR:** brunaille · sous-couche brune
+- *brunaille: tonska podslikava v rjavi (z zdajšnjo paleto mešana iz rumene in magente; z zemljami bo boljša)*
+- *brunaille: a tonal underpainting in brown (with the present palette mixed from yellow and magenta; better with earths)*
+- nastavitve: `COLOR_UNDERPAINT = tone`, `COLOR_UNDERPAINT_TONE = (55.0, 18.0)`, `COLOR_LAYER_INPAINT = False`
+
+## komplementarna podslikava
 
 - **SL:** komplementarna podslikava
 - **EN:** complementary underpainting
 - **DE:** komplementäre Untermalung
 - **FR:** sous-couche complémentaire
-- *pod vsakim delom njegova nasprotna barva (rdeča pod zeleno, zelena pod kožo), da barva čez njo žari*
-- *under every part its opposite colour (red under green, green under skin), so the colour over it glows*
-- nastavitve: `COLOR_UNDERPAINT = complement`
+- *pod vsako obliko njena srednja vrednost v nasprotni barvi (Ittenov krog: rdečkasta pod zelenim, zelenkasta pod kožo), s krovnimi barvami, brez bele; nato lazure čez, da barva žari; figura brez bele podlage*
+- *under every shape its middle value in the opposite colour (Itten's circle: reddish under green, greenish under skin), covering paints, no white; then glazes over it so the colour glows; no white underlayer for the figure*
+- nastavitve: `COLOR_UNDERPAINT = complement`, `COLOR_LAYER_INPAINT = False`
 
 ## podslikava v tonu in komplementarna  *(še ni v stroju)*
 
@@ -373,10 +413,10 @@ Izraz deluje v kateremkoli od štirih jezikov, z ali brez šumnikov.
 - *watercolour: transparent glazes only on white paper, the paper's light shines through - no whites, no opaque paints; the lights are the paper left bare*
 - nastavitve: `COLOR_GLAZES_ONLY = True`, `COLOR_PREFER = ('glaze', 'glaze', 'glaze')`, `COLOR_LIGHT_PASSES_MAX = 0`, `COLOR_EDGE_PASSES_MAX = 1`
 
-## grizaj
+## tonsko slikarstvo
 
-- **SL:** grizaj · tonsko slikarstvo · v sivinah
-- **EN:** grisaille · tonal painting · in greys
+- **SL:** tonsko slikarstvo · v sivinah
+- **EN:** tonal painting · in greys
 - **DE:** Grisaille · Tonmalerei · in Grautönen
 - **FR:** grisaille · peinture tonale · en gris
 - *tonsko slikarstvo / grizaj (leksikon: SLIKARSTVO 3a - svetlo-temno je temeljno sredstvo, barva le spremljava; predloga za lazurno slikanje): samo vrednosti, brez barve*
