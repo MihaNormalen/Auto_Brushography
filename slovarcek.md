@@ -63,20 +63,20 @@ Izraz deluje v kateremkoli od štirih jezikov, z ali brez šumnikov.
 - *no edges in the finish*
 - nastavitve: `COLOR_EDGE_PASSES_MAX = 0`
 
-## široko
+## široka poteza
 
-- **SL:** široko · široke poteze
-- **EN:** broad · broad strokes
+- **SL:** široka poteza · široko · široke poteze
+- **EN:** broad stroke · broad · broad strokes
 - **DE:** breit · breite Striche
 - **FR:** large · touches larges
 - *široke, kratke poteze, kolikor čopič zmore; smer iz kart je le vodilo*
 - *broad, short strokes, as wide as the brush goes*
 - nastavitve: `LEAF_TARGET_MM = 14.0`, `LEAF_WIDTH_MM = (5.0, 18.0)`, `LEAF_ASPECT = (2.5, 5.0)`, `LEAF_VEIN_VARIETY = 0.1`, `FLOW_DEPTH_SIZE = False`
 
-## drobno
+## drobna poteza
 
-- **SL:** drobno · drobne poteze
-- **EN:** fine · fine strokes
+- **SL:** drobna poteza · drobno · drobne poteze
+- **EN:** fine stroke · fine · fine strokes
 - **DE:** fein · feine Striche
 - **FR:** fin · touches fines
 - *drobnejše, daljše poteze*
@@ -93,10 +93,10 @@ Izraz deluje v kateremkoli od štirih jezikov, z ali brez šumnikov.
 - *a pass by whole shapes (+ real patches in others)*
 - nastavitve: `COLOR_WHOLE_SHAPES = True`
 
-## po lisah
+## lisasta gradnja
 
-- **SL:** po lisah
-- **EN:** in patches
+- **SL:** lisasta gradnja · po lisah
+- **EN:** built in patches · in patches
 - **DE:** in Flecken
 - **FR:** par taches
 - *nanos po lisah, kjer barva manjka (kot prej)*
@@ -133,20 +133,20 @@ Izraz deluje v kateremkoli od štirih jezikov, z ali brez šumnikov.
 - *every pass dries and is photographed first*
 - nastavitve: `COLOR_NO_WAIT = False`
 
-## bela lokalno
+## lokalna bela
 
-- **SL:** bela lokalno
-- **EN:** white stays local
+- **SL:** lokalna bela · bela lokalno
+- **EN:** local white · white stays local
 - **DE:** Weiß nur lokal
 - **FR:** blanc local
 - *bela le na majhnih mestih (ne mleči slike)*
 - *white only in small places (no milky veil)*
 - nastavitve: `COLOR_WHITE_MAX_SHARE = 0.12`
 
-## tople luči hladne sence
+## toplo-hladna modulacija
 
-- **SL:** tople luči hladne sence · modulacija
-- **EN:** warm lights cool shadows · modulation
+- **SL:** toplo-hladna modulacija · tople luči hladne sence · modulacija
+- **EN:** warm-cold modulation · warm lights cool shadows · modulation
 - **DE:** warme Lichter kühle Schatten · Modulation
 - **FR:** lumières chaudes ombres froides · modulation
 - *Cézannova modulacija: luči toplejše, sence hladnejše*
@@ -163,10 +163,10 @@ Izraz deluje v kateremkoli od štirih jezikov, z ali brez šumnikov.
 - *lights and shadows as in the picture*
 - nastavitve: `COLOR_MODULATION = 0.0`
 
-## od zadaj naprej
+## gradnja v plasteh
 
-- **SL:** od zadaj naprej · po plasteh
-- **EN:** back to front · in layers
+- **SL:** gradnja v plasteh · od zadaj naprej · po plasteh
+- **EN:** building in layers · back to front · in layers
 - **DE:** von hinten nach vorne · in Schichten
 - **FR:** de l'arrière vers l'avant · par couches
 - *najprej ozadje, potem figura, potem celota*
@@ -183,20 +183,20 @@ Izraz deluje v kateremkoli od štirih jezikov, z ali brez šumnikov.
 - *as before the upgrades of the figure (state of 23 Nov): colour patches and bands, no parts or shapes, no strokes along the form, no layers or screens; only the faster drying stays*
 - nastavitve: `COLOR_INFILL_STYLE = ('bands', 'bands', 'bands')`, `COLOR_SHAPES = False`, `COLOR_WHOLE_SHAPES = False`, `FLOW_STROKES = False`, `FLOW_SHAPE_CUT = False`, `COLOR_LAYERS = False`, `COLOR_SCREENS = False`, `COLOR_KEY = False`, `COLOR_SHAPE_KEYS = 0`, `COLOR_PROTECT = False`, `COLOR_CONNECT_MM = 0.0`, `COLOR_FACE_LINES = False`, `COLOR_FINISH_EDGES_WHERE = all`, `COLOR_EDGE_PASSES_MAX = 4`, `COLOR_LIGHT_PASSES_MAX = 3`
 
-## impresionistično
+## lisasta modulacija
 
-- **SL:** impresionistično · impresionizem
-- **EN:** impressionist · impressionistic
+- **SL:** lisasta modulacija · impresionistično · impresionizem
+- **EN:** modulation in patches · impressionist · impressionistic
 - **DE:** impressionistisch
 - **FR:** impressionniste
 - *impresionizem (Muhovič): kratke geste in barvne lise druga ob drugi (točkovna gramatika, optično mešanje), odprte oblike brez risbe, svetle in čiste barve*
 - *impressionism (Muhovič): short gestures and colour patches side by side (point grammar, optical mixing), open forms without drawing, light pure colours*
 - nastavitve: `COLOR_INFILL_STYLE = ('bands', 'voronoi', 'voronoi')`, `COLOR_SHAPES = False`, `COLOR_WHOLE_SHAPES = False`, `COLOR_CONNECT_MM = 0.0`, `COLOR_MASK_SMOOTH_MM = (3.0, 1.5, 1.0)`, `COLOR_EDGE_PASSES_MAX = 0`, `COLOR_DARK_TARGET = 55.0`, `COLOR_CHROMA_BOOST = 1.15`, `LEAF_TARGET_MM = 8.0`, `LEAF_ASPECT = (1.5, 3.0)`
 
-## ekspresivno
+## prevlada barve
 
-- **SL:** ekspresivno · ekspresionizem
-- **EN:** expressive · expressionist
+- **SL:** prevlada barve · ekspresivno · ekspresionizem
+- **EN:** dominance of colour · expressive · expressionist
 - **DE:** expressiv · expressionistisch
 - **FR:** expressif · expressionniste
 - *ekspresionizem (Muhovič): močne čiste barve, veliki kontrasti, redukcija na bistveno - barve ×1,4, močan topel-hladen kontrast, barva pred vrednostjo, kritne barve, dolge široke poteze z gesto, krepki obrisi, konča prej*
@@ -262,6 +262,26 @@ Izraz deluje v kateremkoli od štirih jezikov, z ali brez šumnikov.
 - *pod vsako obliko njena srednja vrednost v enem toplem zemeljskem tonu (imprimatura), razen luči: slika dobi vrednost, deli se povežejo*
 - *under every shape its middle value in one warm earth tone (imprimatura), but for the lights: the picture gets its value, the parts join*
 - nastavitve: `COLOR_UNDERPAINT = tone`, `COLOR_LAYER_INPAINT = False`
+
+## volumen
+
+- **SL:** volumen · po obliki z volumnom
+- **EN:** volume · with volume
+- **DE:** Volumen
+- **FR:** volume
+- *volumen (Leonardo: relief je prvi cilj): poteze tečejo okoli oblike po normalah površine (DSINE), risba v zaključku je tvoja poteza Poteza2 z volumnom namesto zaznanih robov*
+- *volume (Leonardo: relief is the first aim): strokes run round the form by the surface normals (DSINE); the finish's drawing is your Poteza2 stroke with volume instead of detected edges*
+- nastavitve: `COLOR_VOLUME = True`
+
+## širina po planu
+
+- **SL:** širina po planu · spredaj široko zadaj tanko
+- **EN:** width by plane · wide in front thin behind
+- **DE:** Breite nach Ebene
+- **FR:** largeur selon le plan
+- *širina po planu: črte risbe spredaj krepke, zadaj tanke, po globinskih planih (cela oblika ena debelina); vključuje volumen*
+- *width by plane: the drawing's lines bold in front, thin behind, by depth planes (a whole shape one width); includes volume*
+- nastavitve: `COLOR_VOLUME = True`, `COLOR_LINE_WIDTH_BY_PLANE = True`
 
 ## metoda cmyk
 
@@ -363,20 +383,20 @@ Izraz deluje v kateremkoli od štirih jezikov, z ali brez šumnikov.
 - *the whole picture at once, no layers*
 - nastavitve: `COLOR_LAYERS = False`
 
-## ostri robovi spredaj
+## svetlostni ekrani
 
-- **SL:** ostri robovi spredaj
-- **EN:** crisp front edges
+- **SL:** svetlostni ekrani · ostri robovi spredaj
+- **EN:** light screens · crisp front edges
 - **DE:** scharfe Vorderkanten
 - **FR:** bords nets devant
 - *gramatika svetlostnih ekranov: oster je le rob sprednjega plana*
 - *only the front plane's edge is crisp*
 - nastavitve: `COLOR_SCREENS = True`
 
-## pogled na obraz
+## žarišče na obrazu
 
-- **SL:** pogled na obraz
-- **EN:** focus on the face
+- **SL:** žarišče na obrazu · pogled na obraz
+- **EN:** focal point on the face · focus on the face
 - **DE:** Blick aufs Gesicht
 - **FR:** regard sur le visage
 - *obraz in močni kontrasti štejejo več*
