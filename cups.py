@@ -311,6 +311,8 @@ def read_colours(frame, H_inv, cs, empty=None):
                   "empty_de": None if de is None else round(de, 1)})
         if c["n"] in tuple(_set("CUP_WHITE_CUPS", ())):       # white paint in a white cup: the camera cannot tell, declared
             c.update({"filled": True, "white": True, "dark": False})
+        if c.get("unreachable"):                              # beyond the machine's travel where the palette is now: never used
+            c["filled"] = False
     # front and back of one row hold the SAME colour (opaque in front, transparent behind): a cup of transparent paint looks
     # nearly black in its deep cup, so it takes the colour of its opaque partner, which the camera reads well
     if _set("CUP_ROW_SAME_COLOUR", True):
@@ -354,8 +356,9 @@ def choose(frame, H, H_inv, paper_poly_px, saved=None):
         return None
     saved = saved or load()
     seen = None
-    try:
-        seen = detect(frame, H, H_inv, paper_poly_px, debug_png=os.path.join(HERE, "cups_detect.png"))
+    try:                                                     # CUP_DETECT False: a palette in fixed holders (the mini) keeps its
+        if bool(_set("CUP_DETECT", True)):                   # measured places; only the colours are read
+            seen = detect(frame, H, H_inv, paper_poly_px, debug_png=os.path.join(HERE, "cups_detect.png"))
     except Exception as e:
         print(f"cups: camera detection failed ({e})")
     cs = None
@@ -611,12 +614,18 @@ def dip_gcode(cs, cup, touch, dips_now, feed_travel, wipe_feed, start_xy=None, z
     lay = layout()
     h = heights(touch)
     u, vp = np.array(cs["u"]), np.array(cs["to_paper"])
-    ctr = np.array(cup["xy"], float)
+    ctr = np.array(cup.get("xy_centre", cup["xy"]), float)    # the cup's real middle: its rims are measured from here
     a_in, b_in = lay["inside"][0] / 2, lay["inside"][1] / 2
     stir = float(_set("CUP_STIR_MM", 4.0))
     ja = max(0.0, a_in - stir - 5.0) * float(_set("CUP_JITTER_SHARE", 0.6))
     jb = max(0.0, b_in - stir - 3.5) * float(_set("CUP_JITTER_SHARE", 0.6))
-    p = ctr + u * random.uniform(-ja, ja) + vp * random.uniform(-jb, jb)
+    p = np.array(cup["xy"], float) + u * random.uniform(-ja, ja) + vp * random.uniform(-jb, jb)   # where the brush dips (xy_centre beyond reach)
+    # the stir circle stays inside the cup's walls (0.5 mm off them) and inside the machine's travel
+    ra, rb = max(0.0, a_in - stir - 0.5), max(0.0, b_in - stir - 0.5)
+    p = ctr + u * float(np.clip((p - ctr).dot(u), -ra, ra)) + vp * float(np.clip((p - ctr).dot(vp), -rb, rb))
+    lo = np.array([float(_set("MACHINE_X_MIN", 0.0)), float(_set("MACHINE_Y_MIN", 0.0))]) + stir + 0.3
+    hi = np.array([float(_set("MACHINE_X_MAX", 1e9)), float(_set("MACHINE_Y_MAX", 1e9))]) - stir - 0.3
+    p = np.clip(p, lo, hi)
     over = dip_depth(cs, cup["n"], dips_now)
     z_dip = h["floor"] + over
     z_wipe = h["rim"] - float(_set("CUP_WIPE_BELOW_RIM_MM", 1.5))
@@ -631,12 +640,13 @@ def dip_gcode(cs, cup, touch, dips_now, feed_travel, wipe_feed, start_xy=None, z
             f"{over:.2f} mm over its floor (Z {z_dip:.3f}), rim Z {h['rim']:.3f}"]
     acc_t0 = int(_set("ACCEL_TRAVEL", 12000))
     head += ["M400", f"M204 P{acc_t0} T{acc_t0}"]                         # travel acceleration (a stroke left the painting one on)
-    if start_xy is not None and z_low is not None and float(np.dot(np.asarray(start_xy, float), vp)) > beyond - 0.5:
+    if start_xy is not None and z_low is not None and float(np.dot(np.asarray(start_xy, float), vp)) > beyond - 0.5 \
+            and bool(_set("CUP_DIAGONAL_CLIMB", True)):
         head += [f"G0 Z{max(float(z_low), 0.0):.3f} F3000",                 # off the paper (a dip in the middle of a line)
                  f"G0 X{entry[0]:.3f} Y{entry[1]:.3f} Z{h['safe']:.3f} F{ft}",   # up on the way: safe before the first row
                  f"G0 X{p[0]:.3f} Y{p[1]:.3f} F{ft}"]
-    else:                                                                   # already at / over the palette (after a rinse)
-        head += [f"G0 Z{h['safe']:.3f} F3000", f"G0 X{p[0]:.3f} Y{p[1]:.3f} F{ft}"]
+    else:                     # already over the palette (after a rinse), or CUP_DIAGONAL_CLIMB False (the mini: the rinser lies
+        head += [f"G0 Z{h['safe']:.3f} F3000", f"G0 X{p[0]:.3f} Y{p[1]:.3f} F{ft}"]   # between cups and paper): straight up first
     out = head + stir_gcode(cs, cup, touch, p, z_dip, h, ft, dips_now) + [
            f"G1 Z{h['rim'] + 1.0:.3f} F3000",
            f"G1 Z{z_dip:.3f} F{int(_set('CUP_DIP_FEED', 600))}"]           # slowly into the paint

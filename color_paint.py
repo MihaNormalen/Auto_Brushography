@@ -58,7 +58,7 @@ BLANK = os.path.join(DIR, "cp_blank.png")    # the photo of the blank sheet befo
 BLANK_OLD = os.path.join(DIR, "cp_blank_prev.png")   # the run before's blank photo (pass 1 resumed on the same sheet?)
 R_PREV = os.path.join(DIR, "cp_now.npy")     # what the sheet reflected before the last pass (what that pass did)
 STATE = os.path.join(DIR, "cp_state.json")    # this run: what each paint really did (measured), signature painted
-MEASURED = os.path.join(DIR, "cp_measured.json")   # what each paint did on the last sheet: the start values of the next run
+MEASURED = os.path.join(DIR, getattr(S, "COLOR_MEASURED_FILE", "cp_measured.json"))   # what each paint did on the last sheet: the start values of the next run
 SCENE = os.path.join(DIR, "cp_scene.json")  # the dishes and the rinse container, found before pass 1 and used by every pass
 PAPER = os.path.join(DIR, "cp_paper.json")  # the sheet, found before pass 1 and used by every pass (a painted sheet
                                             # is not found reliably: 2026-11-13 passes 5-8 were painted 37 mm small)
@@ -102,6 +102,8 @@ PAINTS = {
     "black_o":  {"t": (0.15, 0.15, 0.15), "r": "cup", "show": "opaque black",   "row": "black",   "kind": "opaque"},
     "white_o": {"t": (0.15, 0.15, 0.15), "r": (0.82, 0.82, 0.82), "show": "opaque white", "row": "white", "kind": "opaque"},
 }
+for _k, _v in dict(getattr(S, "COLOR_PAINTS", {}) or {}).items():   # (2026-12-08) a machine whose cups hold other paints (the
+    PAINTS[_k] = {**PAINTS.get(_k, {}), **_v}                       # mini: brown, indigo, crimson behind) says so in its profile
 ORDER = ["orange", "blue", "green", "red", "black", "orange_o", "green_o", "blue_o", "red_o", "black_o", "white", "white_o"]
 # all paints; the preference: glazes by lightness first, then the covering paints in this order (whites last)
 
@@ -2014,7 +2016,7 @@ def run_pass(i, plan, extra, first=False, last=False, info=None, tests=()):
     fdip = float(dict(setting("COLOR_DIP_FACTOR", {}) or {}).get(q["paint"], 1.0))
     if fdip != 1.0 and "--dip_min" not in extra:
         argv += ["--dip_min", f"{float(settings.DIP_MIN_MM) * fdip:.0f}", "--dip_max", f"{float(settings.DIP_MAX_MM) * fdip:.0f}"]
-    probe_file = os.path.join(HERE, "probe_result.json")
+    probe_file = PB.PROBE_FILE                                    # this machine's probe (the mini: probe_result_mini.json)
     if i > 1 and os.path.isfile(probe_file) and "--probe_file" not in extra:
         argv += ["--probe_file", probe_file,                         # the same sheet: the probe of pass 1, no new lines -
                  "--probe_max_age_h", f"{float(setting('COLOR_PROBE_MAX_AGE_H', 48.0)):g}"]   # valid for the whole run

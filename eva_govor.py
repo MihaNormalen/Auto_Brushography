@@ -4,11 +4,13 @@
     python eva_govor.py             the conversation (EVA's panel must run: python atelje.py)
     python eva_govor.py --pripravi  say every fixed sentence once into the cache (new sentences take ~18 s on this CPU)
     python eva_govor.py --ne_glej   talk, but do not start EVA looking (she may already be placed by hand)
+    python eva_govor.py --mini      the small brushograph: no EVA, no consent, no portraits - talk + the painting's news
+                                    (automatic when the machine profile is "mini"; --eva forces the EVA set-up)
 
 EVA explains what happens (the portrait, domimik creating the drawing, the brushograph painting, the end) and ASKS:
 the consent, whether to paint the drawing, in which colours, whether a new sheet is on the board. She listens with
 Whisper (Slovene or English answers). Commands at any time: pause / pavza, continue / naprej, finish / zakljuci,
-EVA stop, what are you doing / kaj delas. Everything goes through EVA's panel (localhost:8090), so its guards hold:
+EVA stop, what are you doing / kaj delas. Everything goes through EVA's panel (localhost:8095), so its guards hold:
 one job at a time, never a job onto a painted sheet. The voice never moves the arm by itself (only 'EVA stop')."""
 import json
 import os
@@ -21,10 +23,11 @@ import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-PANEL = "http://127.0.0.1:8090"
+PANEL = "http://127.0.0.1:8095"
 
 L = {   # every sentence EVA says - fixed, so they are made once in his voice and then come at once from the cache
     "hello": "Hello, I am EVA, the eyes of the brushograph. Sit down in front of me, and I will make your portrait.",
+    "hello_mini": "Hello, I am the voice of the small brushograph. The camera watches the paper, the brush paints. Ask me anything about brushography, or say pause, continue, finish.",
     "consent": "Before we start: did you read and sign the consent form? Please say yes or no.",
     "no_consent": "Then please read it and sign it first. Say ready when you have.",
     "thanks": "Thank you. Now look at me, and stay still for a moment.",
@@ -341,6 +344,22 @@ def paint_flow(s, portrait, drawing):
     say("sending" if "poslano" in str(r.get("msg", "")) else "busy")
 
 
+def is_mini():
+    """the small brushograph (no EVA, a fixed camera): --mini, or the machine profile is "mini"; --eva = the EVA set-up anyway."""
+    if "--eva" in sys.argv:
+        return False
+    if "--mini" in sys.argv:
+        return True
+    try:
+        import settings as S
+        return getattr(S, "STROJ", None) == "mini"
+    except Exception:
+        return False
+
+
+MINI = is_mini()
+
+
 def main():
     if "--pripravi" in sys.argv:                  # every sentence once into the cache, SILENTLY (~18 s each the first time)
         for k, t in L.items():
@@ -348,17 +367,20 @@ def main():
             t0 = time.time(); urllib.request.urlopen(req, timeout=300).read(); print(f"{k}: {time.time() - t0:.0f} s", flush=True)
         return
     if "error" in panel("/api/state"):
-        sys.exit("EVA's panel does not answer at localhost:8090 - start it first: python atelje.py")
+        sys.exit("EVA's panel does not answer at localhost:8095 - start it first: python atelje.py")
     threading.Thread(target=listener, daemon=True).start()
     threading.Thread(target=status_loop, daemon=True).start()
     threading.Thread(target=teller, daemon=True).start()
     status("zacenja", "eva", "(pogovor se je zacel)")
-    say("hello")
-    while ask("consent", "yes", "no") != "yes":
-        ask("no_consent", "ready", "yes", wait_s=180)
-    say("thanks")
+    if MINI:                                                   # (2026-12-08) the mini: a fixed camera, no EVA, no people photographed
+        say("hello_mini")                                      # -> no consent, no looking, no portraits; talk + the painting's news
+    else:
+        say("hello")
+        while ask("consent", "yes", "no") != "yes":
+            ask("no_consent", "ready", "yes", wait_s=180)
+        say("thanks")
     st = panel("/api/state")                                   # starting the conversation = EVA may look (the panel's 'glej okoli')
-    if not st.get("pogled") and "--ne_glej" not in sys.argv:
+    if not MINI and not st.get("pogled") and "--ne_glej" not in sys.argv:
         say("start_look")
         print("   panel:", panel("/api/eva", {"cmd": "start", "arg": "0"}).get("msg"), flush=True)
     seen = set(); told_creating = set(); offered = set(); was_busy = ""; marks = set()
@@ -375,6 +397,8 @@ def main():
         if "error" in s:
             continue
         ports, jobs, b = s.get("portraits", []), s.get("jobs", []), s.get("brusograf", {})
+        if MINI:
+            ports, jobs = [], []                                   # no EVA portraits on the mini
         if ports and ports[0] not in seen:
             seen.add(ports[0]); tell("portrait")
         p = ports[0] if ports else None

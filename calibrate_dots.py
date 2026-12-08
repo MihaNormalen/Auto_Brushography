@@ -39,7 +39,10 @@ LENS_FILE = getattr(S, "LENS_FILE", os.path.join(os.path.dirname(os.path.abspath
 
 # ------------------------------------------------------------------------------------------------ planning
 def contact_height():
-    """Machine Z where the brush starts to mark: from the brush profile, else Z_OFFSET / TOUCH_Z of settings.py."""
+    """Machine Z where the brush starts to mark: from the brush profile, else Z_OFFSET / TOUCH_Z of settings.py.
+    ZERO_AT_TOUCH (the mini, Z0 set on the paper with mini_test.py dotik): 0."""
+    if getattr(S, "ZERO_AT_TOUCH", False):
+        return 0.0
     if S.Z_OFFSET is not None:
         return float(S.Z_OFFSET)
     if S.BRUSH_PROFILE:
@@ -361,6 +364,9 @@ def measure_and_save(frame1, frame2, plan, cal0, args):
     V.save_calibration(Hf, pixel_pts, mm_pts, S.CALIBRATION_FILE, image_size=(frame2.shape[1], frame2.shape[0]), lens=lens,
                        dots_px=P_raw, dots_mm=M, dots_loo_rms=np.array([rms_loo]))
     print("new calibration saved. Check it with:  python calibration_verify.py")
+    if getattr(S, "PALETTE_FOLLOW", False):                       # (12-08) the mini: this view + this calibration = the reference
+        import paleta_mini_cups as PMC                            # that every job's camera view is matched to
+        PMC.set_reference(frame1)
 
 
 # ------------------------------------------------------------------------------------------------ main
@@ -403,6 +409,9 @@ def main(argv=None):
     if det is None:
         raise SystemExit("no paper found in the picture (is the toolhead in view?)")
     rect = inner_rect(det["corners_mm"], CAL_DOT_MARGIN_MM)
+    lo_x, lo_y = float(getattr(S, "MACHINE_X_MIN", 0)) + 3, float(getattr(S, "MACHINE_Y_MIN", 0)) + 3     # (12-08) only where the
+    hi_x, hi_y = float(getattr(S, "MACHINE_X_MAX", 1e9)) - 3, float(getattr(S, "MACHINE_Y_MAX", 1e9)) - 3                     # machine reaches
+    rect = (max(rect[0], lo_x), min(rect[1], hi_x), max(rect[2], lo_y), min(rect[3], hi_y))
     dots = plan_dots(rect, CAL_DOTS_X, CAL_DOTS_Y)
     ux = sorted({round(p[0], 3) for p in dots})
     uy = sorted({round(p[1], 3) for p in dots})
@@ -449,13 +458,32 @@ def main(argv=None):
             raise SystemExit("not started: a move would pass low over the palette")
         h = CUPS.heights(cfg["z_paint"])
         machine.send_line(f"G0 Z{h['safe']:.3f} F1500")
-        machine.send_line(f"G0 X{dish[0]:.3f} Y{dish[1]:.3f} F6000")
-        machine.send_line("M400", timeout=120)
-        print()
-        if not a.yes and input(f"the brush is over the cup, {h['safe'] - h['rim']:.0f} mm over the rims (the old calibration found it). "
-                               f"Over the MIDDLE of the cup?  Enter = paint the dots, n = stop ").strip().lower() == "n":
-            print("not started. Tell where the brush stands off the cup's middle (mm, which way).")
-            return
+        while True:
+            machine.send_line(f"G0 X{dish[0]:.3f} Y{dish[1]:.3f} F6000")
+            machine.send_line("M400", timeout=120)
+            print()
+            ans = "" if a.yes else input(
+                f"the brush is over the cup, {h['safe'] - h['rim']:.0f} mm over the rims (X {dish[0]:.1f} Y {dish[1]:.1f}). Over the MIDDLE "
+                f"of the cup?  Enter = paint the dots, n = stop, or 'dx dy' = the cup's middle is that many mm further in X and Y "
+                f"(e.g. 0 9): the brush goes there and asks again ").strip().lower()
+            if ans == "n":
+                print("not started.")
+                return
+            import re                                                   # "0 8", "dy=8", "dx=-1 dy=8"
+            named = dict(re.findall(r"d([xy])\s*=?\s*(-?\d+(?:\.\d+)?)", ans))
+            nums = re.findall(r"-?\d+(?:\.\d+)?", ans)
+            if named:
+                ddx, ddy = float(named.get("x", 0)), float(named.get("y", 0))
+            elif len(nums) == 2:
+                ddx, ddy = float(nums[0]), float(nums[1])
+            else:
+                break
+            for c in cfg["cups"]["cups"]:                              # (12-08) the whole palette by that much (it is one piece)
+                for k in ("xy", "xy_centre"):
+                    if k in c:
+                        c[k] = [c[k][0] + ddx, c[k][1] + ddy]
+            dish = (dish[0] + ddx, dish[1] + ddy, dish[2])
+            code = "\n".join(build_gcode(dots, dish, cfg, CAL_DOTS_PER_DIP, CAL_DOT_PRESS_MM, S.DOT_DWELL_MS))
     if not PT.stream_gcode(machine, code, cfg):
         raise SystemExit("painting was stopped: no calibration was made.")
     PT.go_to_snapshot(machine, cfg)

@@ -69,7 +69,7 @@ def footprint(r, margin=None):
     tb = (bx - x1) * ux + (by - y1) * uy
     a = (x1 + ux * (min(tb, 0.0) - 17.0), y1 + uy * (min(tb, 0.0) - 17.0))
     b = (x2 + ux * 12.0, y2 + uy * 12.0)
-    return a, b, 10.0 + margin
+    return a, b, float(_set("RINSE_BOX_MM", (180.0, 20.0, 29.0))[1]) / 2 + margin   # half the container's width (20 mm: 10)
 
 
 def _dist_seg(p, a, b):

@@ -1,0 +1,364 @@
+{
+ "source": "paleta_mini (design + camera)",
+ "date": "2026-12-08 21:21",
+ "shift": [
+  0.0,
+  0.0
+ ],
+ "palette_shift_mm": [
+  0.0,
+  0.0
+ ],
+ "u": [
+  1.0,
+  0.0
+ ],
+ "to_paper": [
+  0.0,
+  1.0
+ ],
+ "pieces": [
+  {
+   "c": [
+    95.0,
+    15.600000000000001
+   ],
+   "fit": [
+    1,
+    0,
+    0
+   ]
+  },
+  {
+   "c": [
+    95.0,
+    15.600000000000001
+   ],
+   "fit": [
+    1,
+    0,
+    0
+   ]
+  }
+ ],
+ "cups": [
+  {
+   "kind": "opaque",
+   "xy": [
+    45.8,
+    24.3
+   ],
+   "along": 0,
+   "n": 1,
+   "bgr": [
+    182.0,
+    209.0,
+    204.0
+   ],
+   "lab": [
+    212.0,
+    122.0,
+    140.0
+   ],
+   "hue": 35.0,
+   "sat": 32.0,
+   "val": 209.0,
+   "filled": true,
+   "dark": false,
+   "empty_de": null,
+   "white": true
+  },
+  {
+   "kind": "opaque",
+   "xy": [
+    65.5,
+    24.3
+   ],
+   "along": 1,
+   "n": 2,
+   "bgr": [
+    39.0,
+    193.0,
+    211.0
+   ],
+   "lab": [
+    197.0,
+    119.0,
+    199.0
+   ],
+   "hue": 27.0,
+   "sat": 208.0,
+   "val": 211.0,
+   "filled": true,
+   "dark": false,
+   "empty_de": null
+  },
+  {
+   "kind": "opaque",
+   "xy": [
+    85.2,
+    24.3
+   ],
+   "along": 2,
+   "n": 3,
+   "bgr": [
+    120.0,
+    94.0,
+    2.0
+   ],
+   "lab": [
+    95.0,
+    116.0,
+    107.0
+   ],
+   "hue": 97.0,
+   "sat": 251.0,
+   "val": 125.0,
+   "filled": true,
+   "dark": false,
+   "empty_de": null
+  },
+  {
+   "kind": "opaque",
+   "xy": [
+    104.8,
+    24.3
+   ],
+   "along": 3,
+   "n": 4,
+   "bgr": [
+    63.0,
+    53.0,
+    183.0
+   ],
+   "lab": [
+    110.0,
+    182.0,
+    152.0
+   ],
+   "hue": 176.0,
+   "sat": 184.0,
+   "val": 183.0,
+   "filled": true,
+   "dark": false,
+   "empty_de": null
+  },
+  {
+   "kind": "opaque",
+   "xy": [
+    124.5,
+    24.3
+   ],
+   "along": 4,
+   "n": 5,
+   "bgr": [
+    95.0,
+    127.0,
+    0.0
+   ],
+   "lab": [
+    120.0,
+    91.0,
+    135.0
+   ],
+   "hue": 83.0,
+   "sat": 255.0,
+   "val": 127.0,
+   "filled": true,
+   "dark": false,
+   "empty_de": null
+  },
+  {
+   "kind": "opaque",
+   "xy": [
+    144.2,
+    24.3
+   ],
+   "along": 5,
+   "n": 6,
+   "bgr": [
+    24.0,
+    22.0,
+    21.0
+   ],
+   "lab": [
+    16.0,
+    126.0,
+    130.0
+   ],
+   "hue": 49.0,
+   "sat": 91.0,
+   "val": 25.0,
+   "filled": true,
+   "dark": true,
+   "empty_de": null
+  },
+  {
+   "kind": "transparent",
+   "xy": [
+    45.8,
+    6.9
+   ],
+   "along": 0,
+   "n": 7,
+   "bgr": [
+    168.0,
+    200.0,
+    197.0
+   ],
+   "lab": [
+    204.0,
+    121.0,
+    144.0
+   ],
+   "hue": 35.0,
+   "sat": 41.0,
+   "val": 201.0,
+   "filled": true,
+   "dark": false,
+   "empty_de": null,
+   "white": true
+  },
+  {
+   "kind": "transparent",
+   "xy": [
+    65.5,
+    6.9
+   ],
+   "along": 1,
+   "n": 8,
+   "bgr": [
+    0.0,
+    75.0,
+    103.0
+   ],
+   "lab": [
+    87.0,
+    134.0,
+    170.0
+   ],
+   "hue": 21.0,
+   "sat": 255.0,
+   "val": 103.0,
+   "filled": true,
+   "dark": false,
+   "empty_de": null
+  },
+  {
+   "kind": "transparent",
+   "xy": [
+    85.2,
+    6.9
+   ],
+   "along": 2,
+   "n": 9,
+   "bgr": [
+    44.0,
+    38.0,
+    0.0
+   ],
+   "lab": [
+    34.0,
+    118.0,
+    122.0
+   ],
+   "hue": 93.0,
+   "sat": 255.0,
+   "val": 45.0,
+   "filled": true,
+   "dark": false,
+   "empty_de": null
+  },
+  {
+   "kind": "transparent",
+   "xy": [
+    104.8,
+    6.9
+   ],
+   "along": 3,
+   "n": 10,
+   "bgr": [
+    12.0,
+    7.0,
+    55.0
+   ],
+   "lab": [
+    24.0,
+    151.0,
+    136.0
+   ],
+   "hue": 169.0,
+   "sat": 235.0,
+   "val": 55.0,
+   "filled": true,
+   "dark": false,
+   "empty_de": null
+  },
+  {
+   "kind": "transparent",
+   "xy": [
+    124.5,
+    6.9
+   ],
+   "along": 4,
+   "n": 11,
+   "bgr": [
+    15.0,
+    18.0,
+    10.0
+   ],
+   "lab": [
+    12.0,
+    126.0,
+    130.0
+   ],
+   "hue": 74.0,
+   "sat": 149.0,
+   "val": 19.0,
+   "filled": true,
+   "dark": false,
+   "empty_de": null
+  },
+  {
+   "kind": "transparent",
+   "xy": [
+    144.2,
+    6.9
+   ],
+   "along": 5,
+   "n": 12,
+   "bgr": [
+    17.0,
+    19.0,
+    16.0
+   ],
+   "lab": [
+    14.0,
+    126.0,
+    130.0
+   ],
+   "hue": 60.0,
+   "sat": 90.0,
+   "val": 20.0,
+   "filled": true,
+   "dark": true,
+   "empty_de": null
+  }
+ ],
+ "dips": {
+  "1": 0,
+  "2": 0,
+  "3": 0,
+  "4": 0,
+  "5": 0,
+  "6": 0,
+  "7": 0,
+  "8": 0,
+  "9": 0,
+  "10": 0,
+  "11": 0,
+  "12": 0
+ },
+ "deeper": {},
+ "used": {}
+}

@@ -39,11 +39,55 @@ def _backend_list(requested: str) -> list:
     return [cv2.CAP_V4L2, cv2.CAP_ANY]
 
 
+SHARED_FRAME = Path(__file__).resolve().parent / "ko" / "kamera_zadnja.jpg"   # written by kamera.py (the live preview)
+
+
+class SharedCamera:
+    """(2026-12-07) The camera is held by kamera.py (the live preview); it writes its newest frame to ko/kamera_zadnja.jpg
+    several times a second. This stands in for cv2.VideoCapture: every read() waits for a NEW frame from that file, so the
+    preview stays open while the machine works and the camera is never opened twice."""
+
+    def __init__(self, path=SHARED_FRAME):
+        self.path, self.last = Path(path), 0.0
+
+    def read(self, wait_s=3.0):
+        t0 = time.time()
+        while time.time() - t0 < wait_s:
+            try:
+                m = self.path.stat().st_mtime
+            except OSError:
+                m = 0.0
+            if m > self.last:
+                f = cv2.imread(str(self.path))
+                if f is not None:
+                    self.last = m
+                    return True, f
+            time.sleep(0.03)
+        return False, None
+
+    def isOpened(self): return True
+    def release(self): pass
+    def set(self, *a): return False
+    def get(self, *a): return 0.0
+
+
+def shared_camera_live(max_age_s=2.0):
+    """True when kamera.py is running (its frame file is fresh)."""
+    try:
+        return time.time() - SHARED_FRAME.stat().st_mtime < max_age_s
+    except OSError:
+        return False
+
+
 def open_camera(index=CAMERA_INDEX, width=CAMERA_WIDTH, height=CAMERA_HEIGHT,
-                backend=CAMERA_BACKEND, verbose=True, tries=4) -> cv2.VideoCapture:
+                backend=CAMERA_BACKEND, verbose=True, tries=4, shared=True) -> cv2.VideoCapture:
     """Open the camera, with retries. The camera is often still held for a moment after another part of the program let go of it,
     and OpenCV sometimes raises 'Unknown C++ exception' instead of returning a failure. Both are retried, with a longer pause each time.
     If all tries fail, the reason is raised as RuntimeError."""
+    if shared and shared_camera_live():           # (kamera.py itself opens with shared=False: it IS the owner)
+        if verbose:
+            print("camera: the live preview (kamera.py) has it - reading its frames")
+        return SharedCamera()
     last = None
     for k in range(1, tries + 1):
         try:

@@ -15,7 +15,7 @@ PATHS = {
     "brusograf": os.path.dirname(os.path.abspath(__file__)),     # this folder (color_paint.py, eva_portret.py ...)
     "eva": r"C:\py\eva",                                         # EVA's folder (eva_panel.py)
 }
-PANEL_URL = "http://localhost:8090/"
+PANEL_URL = "http://localhost:8095/"
 
 
 def comfy_ok():

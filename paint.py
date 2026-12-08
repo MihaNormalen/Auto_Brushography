@@ -2002,7 +2002,9 @@ class Painter:
             self.dips += 1
             self.gcode += lines
             self.gcode.append("; travel to the next stroke")
-            self.gcode.append(f"G0 X{tx:.3f} Y{ty:.3f} Z{c['z_low']:.3f} F{c['feed']}")
+            self.gcode.append(f"G0 Z{c['z_high']:.3f} F3000")                         # out of the cup row high, sideways, then down
+            self.gcode.append(f"G0 X{tx:.3f} Y{ty:.3f} F{c['feed']}")
+            self.gcode.append(f"G0 Z{c['z_low']:.3f} F3000")
             self.dist_since_dip = 0.0
             self.current_max_dist = random.uniform(c["min_dist"], c["max_dist"])
             self.current_pos = (tx, ty)
@@ -2013,11 +2015,13 @@ class Painter:
             jitter = min(jitter, max(0.0, dr - spiral - 1.0))
         self.dips += 1
         self.gcode.append("\n; --- DIP CYCLE ---")
-        self.gcode.append(f"G0 Z{c['z_low']:.3f} F3000")
+        # (2026-12-08, user: "dragging over the other containers") UP FIRST to the safe height, then sideways, then down:
+        # a diagonal move reached the safe height only over the cup and crossed the neighbouring cups low
+        self.gcode.append(f"G0 Z{c['z_high']:.3f} F3000")
         self._set_speed("travel")
         ax = dx0 + random.uniform(-jitter, jitter)
         ay = dy0 + random.uniform(-jitter, jitter)
-        self.gcode.append(f"G0 X{ax:.3f} Y{ay:.3f} Z{c['z_high']:.3f}")
+        self.gcode.append(f"G0 X{ax:.3f} Y{ay:.3f}")
         dz = self._dip_depth()
         self.gcode.append(f"; dip depth Z {dz:.3f} (dip {self.dips})")
         self.gcode.append(f"G1 Z{dz:.3f} F3000")
@@ -2034,7 +2038,8 @@ class Painter:
         self.gcode.append(f"G0 X{wx:.3f} Y{wy:.3f} F{c['wipe_feed']}")                 # the wipe: its own speed, not whatever the lift left behind
         self.gcode.append(f"G0 Z{c['z_high']:.3f} F3000")
         self.gcode.append("; travel to the next stroke")                               # the repair reuses the dip cycle up to here, not this trip
-        self.gcode.append(f"G0 X{tx:.3f} Y{ty:.3f} Z{c['z_low']:.3f} F{c['feed']}")     # the trip to the next stroke: TRAVEL speed again (the lift set F3000)
+        self.gcode.append(f"G0 X{tx:.3f} Y{ty:.3f} F{c['feed']}")                      # sideways at the safe height (TRAVEL speed: the lift set F3000) ...
+        self.gcode.append(f"G0 Z{c['z_low']:.3f} F3000")                                # ... and only then down, over the paper
         self.dist_since_dip = 0.0
         self.current_max_dist = random.uniform(c["min_dist"], c["max_dist"])
         self.current_pos = (tx, ty)
@@ -2668,7 +2673,13 @@ def draw_overlay(frame, H, H_inv, layers_out, dishes, cfg, det, out_png, art=Non
     def mark(x, y, r, text, col):
         p = mm_to_px_array(H_inv, [(x, y)])[0]
         if -50 <= p[0] < w + 50 and -50 <= p[1] < h + 50:
-            cv2.circle(out, (int(p[0]), int(p[1])), max(8, int(r * px_per_mm)), col, 3, cv2.LINE_AA)
+            side = getattr(S, "DISH_SQUARE_MM", None)                          # (2026-12-08) square cups (the mini): their square
+            if side:
+                c = mm_to_px_array(H_inv, [(x - side / 2, y - side / 2), (x + side / 2, y - side / 2),
+                                           (x + side / 2, y + side / 2), (x - side / 2, y + side / 2)]).astype(np.int32)
+                cv2.polylines(out, [c], True, col, 3, cv2.LINE_AA)
+            else:
+                cv2.circle(out, (int(p[0]), int(p[1])), max(8, int(r * px_per_mm)), col, 3, cv2.LINE_AA)
             cv2.putText(out, text, (int(p[0]) + 12, int(p[1]) - 12), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 0, 0), 5, cv2.LINE_AA)
             cv2.putText(out, text, (int(p[0]) + 12, int(p[1]) - 12), cv2.FONT_HERSHEY_SIMPLEX, 0.8, col, 2, cv2.LINE_AA)
     def cup_mark(cup, text, col):                                              # a cup: its rim, where the camera sees it
@@ -2756,6 +2767,9 @@ def run(img_path, cfg, out_gcode, frame=None, det=None):
             print(f"dishes and rinse container: as found before the first pass ({SCENE_KEEP})")
         else:
             seen = PL.find_pools(frame, cal["H"], det["corners_px"] if det else None)
+            if getattr(S, "PALETTE_FOLLOW", False):                            # (2026-12-08) the mini's palette: found by its
+                import paleta_mini_cups as PMC                                 # picture, every cup and the rinser follow it
+                PMC.follow(frame)
             if getattr(S, "RINSE_FILE", "rinse.json") is not None:             # the rinse container where the camera sees it now
                 import rinse as RN
                 cfg["rinse"] = RN.choose(frame, cal["H"], cal["H_inv"], det["corners_px"] if det else None, cfg.get("rinse"))
@@ -3053,7 +3067,7 @@ def go_to_snapshot(machine, cfg, settle=1.0):
 def capture_fresh(cap, max_s=6.0):
     """Some cameras hand out OLD frames for the first moments after opening (driver buffer). Two live frames are never
     identical (sensor noise), so read until the picture has visibly changed several times. Returns (frame, live?)."""
-    t0, prev, changes, frame = time.time(), None, 0, None
+    t0, prev, changes, frame, lum = time.time(), None, 0, None, []
     while time.time() - t0 < max_s:
         ok, f = cap.read()
         if not ok:
@@ -3061,7 +3075,9 @@ def capture_fresh(cap, max_s=6.0):
         if prev is not None and float(np.mean(np.abs(f.astype(np.int16) - prev.astype(np.int16)))) > 0.02:
             changes += 1
         prev = frame = f
-        if changes >= 8 and time.time() - t0 > 0.8:
+        lum.append(float(f[::8, ::8].mean()))                     # (12-08) and until the exposure has SETTLED: the first frames
+        steady = len(lum) >= 8 and max(lum[-6:]) - min(lum[-6:]) < 1.5   # after opening came dark and differently framed
+        if changes >= 8 and steady and time.time() - t0 > 1.5:
             break
     return frame, changes >= 3
 
@@ -4887,9 +4903,11 @@ def stream_gcode(machine, code, cfg, preview=None, checker=None, photos=None):
                 left = elapsed * (cum[-1] - est_done) / est_done if est_done > 0 else 0
                 vprint(f"   {i}/{total} lines ({100 * i / total:.0f}%), about {left / 60:.0f} min left")
     except KeyboardInterrupt:
-        print("\nstopped by you - lifting the brush")
+        print("\nstopped by you - lifting the brush and moving it out of the way (the camera place)")
         try:
             machine.send_line(f"G0 Z{cfg['z_high']:.3f} F3000")
+            sx, sy = cfg.get("snapshot", (S.SNAPSHOT_X, S.SNAPSHOT_Y))     # (2026-12-08, user) up AND away: the sheet can be changed
+            machine.send_line(f"G0 X{float(sx):.3f} Y{float(sy):.3f} F{cfg['feed']}")
             machine.flush_motion()
         except Exception:
             pass
@@ -4948,6 +4966,13 @@ def place_on_paper(args, cfg):
                 print(f"paper: found {det['size_mm'][0]:.0f} x {det['size_mm'][1]:.0f} mm, kept for the next passes ({keep})")
     else:
         det, pf = PP.load_paper(args.paper)
+        if frame is None and str(args.paper).lower() != "none":   # (2026-12-06) a given paper: the probe, the dishes and the
+            from vision import open_camera                         # overlay still need a picture of the table now
+            cap = open_camera()
+            frame, live = capture_fresh(cap)
+            cap.release()
+            cfg["photo_time"], cfg["photo_live"] = time.strftime("%H:%M:%S"), live
+            cv2.imwrite("paper_frame.png", frame)
     iw, ih = Image.open(args.input).size
     bottom = None
     if not bool(getattr(S, "SIGN_INSIDE", False)) and signature_file():   # room for the signature under the artwork
@@ -5057,7 +5082,8 @@ def main(argv=None):
                     "later passes load it (the camera photo is still taken for the dishes)")
     ap.add_argument("--paper", default="auto", help="auto (default) = photograph the paper now; paper.json = saved earlier; none = old mama.py offsets, no camera")
     ap.add_argument("--frame", help="use this saved camera picture instead of the camera (implies --plan_only)")
-    ap.add_argument("--margin", type=float, default=10.0, help="empty paper all round, mm (default 10)")
+    ap.add_argument("--margin", type=float, default=float(getattr(__import__("settings"), "PAINT_MARGIN_MM", 10.0)),
+                    help="empty paper all round, mm (default PAINT_MARGIN_MM in settings.py, 10)")
     ap.add_argument("--rotate", default=None,
                     help="auto (default, ROTATE in settings.py: turned by 90 degrees when it then fits larger on the paper), 0 (always upright) or 90")
     ap.add_argument("--color", default=getattr(__import__("settings"), "PAINT_COLOR", "auto"),   # main() imports S itself further down
